@@ -13,6 +13,13 @@ import { createReceipt, ReceiptLineInput } from "./receipt.service";
 import { generateReceiptPdf, generateCheckinReceiptPdf, generateCheckinReceiptZpl, generateThermalReceiptZpl, generateBookingTagZpl, generateBookingTagPdf, ReceiptPdfData, CheckinReceiptData, BookingTagData } from "./pdf.service";
 import { uploadPdfToS3, uploadCheckinReceiptToS3, getPresignedUrl } from "./upload.service";
 import { PDFDocument } from "pdf-lib";
+import {
+  getPriceSettings,
+  calculateDays,
+  calculateProgressivePrice,
+  calculateExtraFeeProgressive,
+  hasAirportDelivery,
+} from "./pricing.service";
 
 async function getEmailDescription(): Promise<string | null> {
   const result = await prisma.$queryRawUnsafe<{ value: string | null }[]>(
@@ -671,97 +678,6 @@ function parseTimeToDate(timeStr: string): Date {
   return new Date(Date.UTC(1970, 0, 1, hours, minutes, 0));
 }
 
-function calculateDays(checkInDate: Date, checkOutDate: Date): number {
-  const diffTime = checkOutDate.getTime() - checkInDate.getTime();
-  // Inclusive: every calendar date the car is parked counts (06→08 = 3 days, same day = 1).
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  return Math.max(diffDays + 1, 1);
-}
-
-async function getPriceSettings(): Promise<{
-  priceUncovered: number | null;
-  priceCovered: number | null;
-  priceWash: number | null;
-  deliveryFee: number | null;
-  priceIncrementsCovered: number[] | null;
-  priceIncrementsUncovered: number[] | null;
-  mandatoryPrePayment: boolean;
-}> {
-  const settings = await prisma.$queryRawUnsafe<{ id: string; value: string | null }[]>(
-    `SELECT id, value FROM configuration_settings WHERE id IN ($1, $2, $3, $4, $5, $6, $7)`,
-    'configurationSetting_priceUncovered',
-    'configurationSetting_priceCovered',
-    'configurationSetting_priceWash',
-    'configurationSetting_deliveryFee',
-    'configurationSetting_priceIncrementsCovered',
-    'configurationSetting_priceIncrementsUncovered',
-    'configurationSetting_mandatoryPrePayment'
-  );
-
-  const settingsMap = new Map<string, string | null>();
-  settings.forEach((s) => settingsMap.set(s.id, s.value));
-
-  const parseFloatOrNull = (value: string | null | undefined): number | null => {
-    if (value === null || value === undefined || value === '') return null;
-    const parsed = parseFloat(value);
-    return isNaN(parsed) ? null : parsed;
-  };
-
-  const parseJsonArrayOrNull = (value: string | null | undefined): number[] | null => {
-    if (value === null || value === undefined || value === '') return null;
-    try {
-      const parsed = JSON.parse(value);
-      if (Array.isArray(parsed) && parsed.every((v: any) => typeof v === 'number')) {
-        return parsed;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  };
-
-  const parseBoolean = (value: string | null | undefined): boolean => {
-    if (value === null || value === undefined || value === '') return false;
-    try { return JSON.parse(value) === true; } catch { return false; }
-  };
-
-  return {
-    priceUncovered: parseFloatOrNull(settingsMap.get('configurationSetting_priceUncovered')),
-    priceCovered: parseFloatOrNull(settingsMap.get('configurationSetting_priceCovered')),
-    priceWash: parseFloatOrNull(settingsMap.get('configurationSetting_priceWash')),
-    deliveryFee: parseFloatOrNull(settingsMap.get('configurationSetting_deliveryFee')),
-    priceIncrementsCovered: parseJsonArrayOrNull(settingsMap.get('configurationSetting_priceIncrementsCovered')),
-    priceIncrementsUncovered: parseJsonArrayOrNull(settingsMap.get('configurationSetting_priceIncrementsUncovered')),
-    mandatoryPrePayment: parseBoolean(settingsMap.get('configurationSetting_mandatoryPrePayment')),
-  };
-}
-
-function calculateProgressivePrice(basePrice: number, days: number, increments: number[] | null): number {
-  let price = basePrice;
-  for (let day = 2; day <= days; day++) {
-    const incrementIndex = day - 2;
-    const increment = increments && increments.length > 0
-      ? (incrementIndex < increments.length ? increments[incrementIndex] : increments[increments.length - 1])
-      : 0;
-    price += increment;
-  }
-  return price;
-}
-
-function calculateExtraFeeProgressive(originalDays: number, extraDays: number, increments: number[] | null): number {
-  if (!increments || increments.length === 0) return 0;
-  let fee = 0;
-  for (let i = 0; i < extraDays; i++) {
-    const incrementIndex = originalDays + i - 1;
-    const increment = incrementIndex < increments.length ? increments[incrementIndex] : increments[increments.length - 1];
-    fee += increment;
-  }
-  return fee;
-}
-
-function hasAirportDelivery(dropOffOption?: string | null): boolean {
-  return dropOffOption === 'airport_pickup';
-}
 
 /** PT-YYMMDD-00000 — YYMMDD is the check-in date, the sequence never resets and never changes
  *  for a given booking (only the date portion is regenerated if check-in date is edited later). */

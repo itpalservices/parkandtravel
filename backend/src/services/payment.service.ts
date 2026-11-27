@@ -10,6 +10,14 @@ import { createReceipt, ReceiptLineInput } from './receipt.service';
 import { generateReceiptPdf } from './pdf.service';
 import { uploadPdfToS3 } from './upload.service';
 import { derivePickUpOption, formatBookingReference, markReceiptDelivered } from './bookings.service';
+import {
+  getPriceSettings,
+  calculateDays,
+  calculatePriceBreakdown,
+  applyDiscountPercentage,
+  receiptPaidTotal,
+  PriceSettings,
+} from './pricing.service';
 
 const WALLEE_SUCCESS_STATES = ['AUTHORIZED', 'FULFILL', 'COMPLETED'];
 const WALLEE_FAILED_STATES = ['FAILED', 'VOIDED', 'DECLINE', 'DECLINED'];
@@ -30,69 +38,6 @@ async function getEmailDescription(): Promise<string | null> {
     'configurationSetting_emailDescription'
   );
   return result[0]?.value ?? null;
-}
-
-async function getPriceSettings() {
-  const settings = await prisma.$queryRawUnsafe<{ id: string; value: string | null }[]>(
-    `SELECT id, value FROM configuration_settings WHERE id IN ($1, $2, $3, $4, $5, $6, $7)`,
-    'configurationSetting_priceUncovered',
-    'configurationSetting_priceCovered',
-    'configurationSetting_priceWash',
-    'configurationSetting_deliveryFee',
-    'configurationSetting_priceIncrementsCovered',
-    'configurationSetting_priceIncrementsUncovered',
-    'configurationSetting_mandatoryPrePayment'
-  );
-
-  const m = new Map<string, string | null>();
-  settings.forEach((s) => m.set(s.id, s.value));
-
-  const parseFloat_ = (v: string | null | undefined): number | null => {
-    if (!v) return null;
-    const n = parseFloat(v);
-    return isNaN(n) ? null : n;
-  };
-  const parseJsonArr = (v: string | null | undefined): number[] | null => {
-    if (!v) return null;
-    try {
-      const p = JSON.parse(v);
-      return Array.isArray(p) ? p : null;
-    } catch { return null; }
-  };
-  const parseBool = (v: string | null | undefined): boolean => {
-    if (!v) return false;
-    try { return JSON.parse(v) === true; } catch { return false; }
-  };
-
-  return {
-    priceUncovered: parseFloat_(m.get('configurationSetting_priceUncovered')),
-    priceCovered: parseFloat_(m.get('configurationSetting_priceCovered')),
-    priceWash: parseFloat_(m.get('configurationSetting_priceWash')),
-    deliveryFee: parseFloat_(m.get('configurationSetting_deliveryFee')),
-    priceIncrementsCovered: parseJsonArr(m.get('configurationSetting_priceIncrementsCovered')),
-    priceIncrementsUncovered: parseJsonArr(m.get('configurationSetting_priceIncrementsUncovered')),
-    mandatoryPrePayment: parseBool(m.get('configurationSetting_mandatoryPrePayment')),
-  };
-}
-
-function calcDays(from: Date, to: Date): number {
-  return Math.max(Math.ceil((to.getTime() - from.getTime()) / 86400000), 1);
-}
-
-function calcProgressive(base: number, days: number, increments: number[] | null): number {
-  let price = base;
-  for (let d = 2; d <= days; d++) {
-    const idx = d - 2;
-    const inc = increments && increments.length > 0
-      ? (idx < increments.length ? increments[idx] : increments[increments.length - 1])
-      : 0;
-    price += inc;
-  }
-  return price;
-}
-
-function hasAirportDelivery(drop?: string | null): boolean {
-  return drop === 'airport_pickup';
 }
 
 function parseTimeToDate(t: string): Date {
@@ -148,39 +93,29 @@ interface AuthPendingFormData {
   discountPercentage?: number | null;
 }
 
-async function calculateFinalPrice(
-  formData: GuestFormData,
-  priceSettings: Awaited<ReturnType<typeof getPriceSettings>>
-): Promise<number | null> {
-  if (!formData.checkOutDate) return null;
-
-  const checkInDate = new Date(formData.checkInDate);
-  const checkOutDate = new Date(formData.checkOutDate);
-  const days = calcDays(checkInDate, checkOutDate);
-
-  let base: number | null = null;
-  let increments: number[] | null = null;
-  if (formData.parkingTypeId === 'parkingType_uncovered') {
-    base = priceSettings.priceUncovered;
-    increments = priceSettings.priceIncrementsUncovered;
-  } else if (formData.parkingTypeId === 'parkingType_covered') {
-    base = priceSettings.priceCovered;
-    increments = priceSettings.priceIncrementsCovered;
-  }
-
-  if (base === null) return null;
-
-  let price = calcProgressive(base, days, increments);
-  if (formData.washService && priceSettings.priceWash !== null) {
-    price += priceSettings.priceWash;
-  }
-  if (hasAirportDelivery(formData.dropOffOption) && priceSettings.deliveryFee !== null) {
-    price += priceSettings.deliveryFee;
-  }
-  return price;
+/** Guest forms send bare dates ("2026-11-27"); pin them to midday UTC like every other booking. */
+function toBookingDate(dateStr: string): Date {
+  return new Date(dateStr.slice(0, 10) + 'T12:00:00Z');
 }
 
-type PriceSettingsSnapshot = Awaited<ReturnType<typeof getPriceSettings>>;
+/** Server-side price for a new booking (before any customer discount). Null when it can't be priced yet. */
+function calculateFinalPrice(
+  formData: Pick<GuestFormData, 'checkInDate' | 'checkOutDate' | 'parkingTypeId' | 'washService' | 'dropOffOption'>,
+  priceSettings: PriceSettings,
+): number | null {
+  if (!formData.checkOutDate) return null;
+  const breakdown = calculatePriceBreakdown(
+    {
+      dateFrom: toBookingDate(formData.checkInDate),
+      dateTo: toBookingDate(formData.checkOutDate),
+      parkingTypeId: formData.parkingTypeId,
+      washService: formData.washService,
+      dropOffOption: formData.dropOffOption,
+    },
+    priceSettings,
+  );
+  return breakdown ? breakdown.subtotal : null;
+}
 
 interface BookingPricingState {
   dateFrom: Date;
@@ -190,57 +125,42 @@ interface BookingPricingState {
   dropOffOption: string | null;
 }
 
-function buildGuardingAmount(state: BookingPricingState, ps: PriceSettingsSnapshot): number {
-  if (!state.dateTo) return 0;
-  const days = calcDays(state.dateFrom, state.dateTo);
-  let base: number | null = null;
-  let increments: number[] | null = null;
-  if (state.parkingTypeId === 'parkingType_uncovered') {
-    base = ps.priceUncovered;
-    increments = ps.priceIncrementsUncovered;
-  } else if (state.parkingTypeId === 'parkingType_covered') {
-    base = ps.priceCovered;
-    increments = ps.priceIncrementsCovered;
-  }
-  if (base === null) return 0;
-  return parseFloat(calcProgressive(base, days, increments).toFixed(2));
+function parkingAmount(state: BookingPricingState, ps: PriceSettings): number {
+  return calculatePriceBreakdown(state, ps)?.parking ?? 0;
 }
 
-function buildLinesForNewBooking(state: BookingPricingState, ps: PriceSettingsSnapshot): ReceiptLineInput[] {
+export function buildLinesForNewBooking(state: BookingPricingState, ps: PriceSettings): ReceiptLineInput[] {
   const lines: ReceiptLineInput[] = [];
+  const breakdown = calculatePriceBreakdown(state, ps);
+  if (!breakdown) return lines;
 
-  const guardingAmount = buildGuardingAmount(state, ps);
-  if (guardingAmount > 0 && state.dateTo) {
-    const days = calcDays(state.dateFrom, state.dateTo);
+  if (breakdown.parking > 0) {
     lines.push({
       lineType: 'GUARDING',
-      description: `Parking for ${days} day${days !== 1 ? 's' : ''}`,
-      amount: guardingAmount,
+      description: `Parking for ${breakdown.days} day${breakdown.days !== 1 ? 's' : ''}`,
+      amount: breakdown.parking,
     });
   }
-
-  if (state.washService && ps.priceWash !== null && ps.priceWash > 0) {
-    lines.push({ lineType: 'WASHING', description: 'Car wash service', amount: ps.priceWash });
+  if (breakdown.wash > 0) {
+    lines.push({ lineType: 'WASHING', description: 'Car wash service', amount: breakdown.wash });
   }
-
-  if (hasAirportDelivery(state.dropOffOption) && ps.deliveryFee !== null && ps.deliveryFee > 0) {
-    lines.push({ lineType: 'DELIVERY', description: 'Airport delivery', amount: ps.deliveryFee });
+  if (breakdown.delivery > 0) {
+    lines.push({ lineType: 'DELIVERY', description: 'Airport delivery', amount: breakdown.delivery });
   }
-
   return lines;
 }
 
 function buildLinesForBookingUpdate(
   oldState: BookingPricingState,
   newState: BookingPricingState,
-  ps: PriceSettingsSnapshot,
+  ps: PriceSettings,
   alreadyChargedTypes: Set<string>,
 ): ReceiptLineInput[] {
   const lines: ReceiptLineInput[] = [];
 
-  const guardingDiff = parseFloat((buildGuardingAmount(newState, ps) - buildGuardingAmount(oldState, ps)).toFixed(2));
+  const guardingDiff = parseFloat((parkingAmount(newState, ps) - parkingAmount(oldState, ps)).toFixed(2));
   if (guardingDiff > 0 && newState.dateTo) {
-    const days = calcDays(newState.dateFrom, newState.dateTo);
+    const days = calculateDays(newState.dateFrom, newState.dateTo);
     lines.push({
       lineType: 'GUARDING',
       description: `Additional parking (${days} day${days !== 1 ? 's' : ''} total)`,
@@ -248,26 +168,39 @@ function buildLinesForBookingUpdate(
     });
   }
 
-  if (!alreadyChargedTypes.has('WASHING') && newState.washService && ps.priceWash !== null && ps.priceWash > 0) {
-    lines.push({ lineType: 'WASHING', description: 'Car wash service', amount: ps.priceWash });
+  const newBreakdown = calculatePriceBreakdown(newState, ps);
+  if (!alreadyChargedTypes.has('WASHING') && newBreakdown && newBreakdown.wash > 0) {
+    lines.push({ lineType: 'WASHING', description: 'Car wash service', amount: newBreakdown.wash });
   }
-
-  if (
-    !alreadyChargedTypes.has('DELIVERY') &&
-    hasAirportDelivery(newState.dropOffOption) &&
-    ps.deliveryFee !== null && ps.deliveryFee > 0
-  ) {
-    lines.push({ lineType: 'DELIVERY', description: 'Airport delivery', amount: ps.deliveryFee });
+  if (!alreadyChargedTypes.has('DELIVERY') && newBreakdown && newBreakdown.delivery > 0) {
+    lines.push({ lineType: 'DELIVERY', description: 'Airport delivery', amount: newBreakdown.delivery });
   }
 
   return lines;
+}
+
+/** Safety net: a receipt must state exactly what the payment provider charged. Never blocks —
+ *  the customer has already paid — but leaves a loud trace so it can be repaired. */
+function checkReceiptMatchesCharge(
+  receipt: { receiptNumber: string; totalAmount: number; discount: number | null } | null,
+  chargedAmount: number | null | undefined,
+  context: string,
+): void {
+  if (!receipt || chargedAmount === null || chargedAmount === undefined) return;
+  const paid = receiptPaidTotal(receipt.totalAmount, receipt.discount);
+  if (Math.abs(paid - chargedAmount) > 0.01) {
+    console.error(
+      `RECEIPT MISMATCH (${context}): receipt ${receipt.receiptNumber} shows €${paid.toFixed(2)} ` +
+      `but €${Number(chargedAmount).toFixed(2)} was charged`,
+    );
+  }
 }
 
 async function createBookingFromPending(
   pending: { id: string; wlTransactionId: bigint | null; formData: any },
   wlTransactionId: number
 ): Promise<string> {
-  const formData = pending.formData as GuestFormData & { processedBookingId?: string };
+  const formData = pending.formData as GuestFormData & { processedBookingId?: string; chargedAmount?: number };
 
   if (formData.processedBookingId) {
     return formData.processedBookingId;
@@ -280,7 +213,11 @@ async function createBookingFromPending(
   const checkOutTime = formData.checkOutTime ? parseTimeToDate(formData.checkOutTime) : null;
 
   const priceSettings = await getPriceSettings();
-  const finalPrice = await calculateFinalPrice(formData, priceSettings);
+  // The amount the payment was actually created with (stored at initiate time). Older pending
+  // rows don't have it, so fall back to recalculating.
+  const finalPrice = typeof formData.chargedAmount === 'number'
+    ? formData.chargedAmount
+    : calculateFinalPrice(formData, priceSettings);
 
   const booking = await prisma.booking.create({
     data: {
@@ -337,6 +274,7 @@ async function createBookingFromPending(
 
     const receipt = await createReceipt({ bookingId: booking.id, transactionId: wlTransactionId, lines: receiptLines })
       .catch((err) => { console.error('Failed to create receipt for pending booking:', err); return null; });
+    checkReceiptMatchesCharge(receipt, finalPrice, `guest booking ${booking.id}`);
 
     if (receipt) {
       try {
@@ -472,6 +410,7 @@ async function createBookingFromAuthPending(
   let authPdfBuffer: Buffer | undefined;
   const authReceipt = await createReceipt({ bookingId: booking.id, transactionId: wlTransactionId, lines: authReceiptLines, discountPercentage: formData.discountPercentage ?? null })
     .catch((err) => { console.error('Failed to create receipt for auth_pending booking:', err); return null; });
+  checkReceiptMatchesCharge(authReceipt, finalPrice, `auth booking ${booking.id}`);
 
   if (authReceipt) {
     try {
@@ -535,7 +474,7 @@ async function createBookingFromAuthPending(
 
 export async function initiatePaymentForPending(formData: GuestFormData): Promise<{ paymentUrl: string }> {
   const priceSettings = await getPriceSettings();
-  const finalPrice = await calculateFinalPrice(formData, priceSettings);
+  const finalPrice = calculateFinalPrice(formData, priceSettings);
 
   if (finalPrice === null) {
     throw new Error('Cannot process payment without return date and calculated price. Please fill in the return details.');
@@ -543,7 +482,8 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
 
   const pending = await prisma.pendingBooking.create({
     data: {
-      formData: formData as any,
+      // chargedAmount: what the payment is created with, so the booking and receipt use it too.
+      formData: { ...formData, chargedAmount: finalPrice } as any,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
     },
   });
@@ -574,12 +514,21 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
 }
 
 export async function initiatePaymentForAuthPending(formData: AuthPendingFormData, userId: string): Promise<{ paymentUrl: string }> {
-  const finalPrice = formData.finalPrice;
+  // Price on the server (the caller has already set discountPercentage from the user's profile)
+  // instead of charging whatever amount the browser sent.
+  const priceSettings = await getPriceSettings();
+  const subtotal = calculateFinalPrice(formData, priceSettings);
+  const finalPrice = subtotal !== null ? applyDiscountPercentage(subtotal, formData.discountPercentage) : null;
   if (!finalPrice || finalPrice <= 0) {
     throw new Error('Cannot process payment without a calculated price.');
   }
+  if (typeof formData.finalPrice === 'number' && Math.abs(formData.finalPrice - finalPrice) > 0.01) {
+    console.warn(
+      `initiatePaymentForAuthPending: form price €${formData.finalPrice} differs from server price €${finalPrice}; charging server price`,
+    );
+  }
 
-  const dataWithUser = { ...formData, userId };
+  const dataWithUser = { ...formData, finalPrice, userId };
 
   const pending = await prisma.pendingBooking.create({
     data: {
@@ -771,6 +720,7 @@ async function applyPendingBookingUpdate(pending: { id: string; formData: any },
 
       const updateReceipt = await createReceipt({ bookingId, transactionId: wlTransactionId, lines: updateReceiptLines, discountPercentage: formData.discountPercentage ?? null })
         .catch((err) => { console.error('Failed to create receipt for pending update:', err); return null; });
+      checkReceiptMatchesCharge(updateReceipt, differenceAmount, `booking update ${bookingId}`);
 
       if (updateReceipt) {
         try {
@@ -866,6 +816,7 @@ async function createReceiptForBookingPayment(
     discountPercentage: unknown;
   },
   transactionId: number,
+  chargedAmount?: number | null,
 ): Promise<Buffer | undefined> {
   try {
     const priceSettings = await getPriceSettings();
@@ -886,6 +837,7 @@ async function createReceiptForBookingPayment(
 
     const receipt = await createReceipt({ bookingId: booking.id, transactionId, lines, discountPercentage });
     if (!receipt) return undefined;
+    checkReceiptMatchesCharge(receipt, chargedAmount, `booking payment ${booking.id}`);
 
     const pdfBuffer = await generateReceiptPdf({
       receiptNumber: receipt.receiptNumber,
@@ -992,7 +944,7 @@ async function handleBookingPaymentSuccess(merchantReference: string, wlTransact
   });
   console.log(`Webhook: wallee_transaction ${wlTransactionId} recorded for booking ${bookingId}`);
 
-  const pdfBuffer = await createReceiptForBookingPayment(booking, wlTransactionId);
+  const pdfBuffer = await createReceiptForBookingPayment(booking, wlTransactionId, amount);
   await sendPaidConfirmationEmailForBooking(bookingId, pdfBuffer);
 }
 
@@ -1180,7 +1132,7 @@ export async function verifyAndFinalizePayment(ref: string): Promise<{
           data: { id: BigInt(wlTxId), amount, bookingId },
         }).catch((err) => console.error('Failed to record wallee_transaction on verify:', err));
 
-        const pdfBuffer = await createReceiptForBookingPayment(booking, Number(wlTxId));
+        const pdfBuffer = await createReceiptForBookingPayment(booking, Number(wlTxId), amount);
         await sendPaidConfirmationEmailForBooking(bookingId, pdfBuffer);
       }
       return { status: 'success', bookingId };
