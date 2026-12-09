@@ -758,8 +758,8 @@ export async function createGuestBooking(
       email: params.email,
       mobile: params.phone,
       phoneCodeId: params.phoneCodeId || null,
-      plateNo: params.licensePlate,
-      carBrand: params.vehicleBrand,
+      plateNo: params.licensePlate || null,
+      carBrand: params.vehicleBrand || null,
       carModel: params.vehicleModel,
       carColor: params.vehicleColor,
       returnFlight: params.flightNumber || null,
@@ -889,8 +889,8 @@ export async function createBooking(
       email: params.email,
       mobile: params.phone,
       phoneCodeId: params.phoneCodeId || null,
-      plateNo: params.licensePlate,
-      carBrand: params.vehicleBrand,
+      plateNo: params.licensePlate || null,
+      carBrand: params.vehicleBrand || null,
       carModel: params.vehicleModel,
       carColor: params.vehicleColor,
       returnFlight: params.flightNumber || null,
@@ -1469,7 +1469,9 @@ interface ParkExtraFields {
   mileageKm?: number;
   parkingComments?: string;
   plateNo?: string;
+  carBrand?: string;
   carModel?: string;
+  carColor?: string;
   adults?: number;
 }
 
@@ -1512,7 +1514,9 @@ export async function updateBookingStatus(
       if (extraFields.mileageKm !== undefined) updateData.mileageKm = extraFields.mileageKm;
       if (extraFields.parkingComments !== undefined) updateData.parkingComments = extraFields.parkingComments;
       if (extraFields.plateNo !== undefined) updateData.plateNo = extraFields.plateNo;
+      if (extraFields.carBrand !== undefined) updateData.carBrand = extraFields.carBrand;
       if (extraFields.carModel !== undefined) updateData.carModel = extraFields.carModel;
+      if (extraFields.carColor !== undefined) updateData.carColor = extraFields.carColor;
       if (extraFields.adults !== undefined) updateData.adults = extraFields.adults;
     }
   }

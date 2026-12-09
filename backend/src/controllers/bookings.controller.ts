@@ -300,11 +300,9 @@ export async function createGuestBooking(
     if (
       !fullName ||
       !phone ||
-      !licensePlate ||
       !checkInDate ||
       !checkInTime ||
       !parkingTypeId ||
-      !vehicleBrand ||
       !dropOffOption
     ) {
       res.status(400).json({ error: "Missing required fields" });
@@ -385,11 +383,9 @@ export async function createBooking(
     if (
       !fullName ||
       !phone ||
-      !licensePlate ||
       !checkInDate ||
       !checkInTime ||
       !parkingTypeId ||
-      !vehicleBrand ||
       !dropOffOption
     ) {
       res.status(400).json({ error: "Missing required fields" });
@@ -779,7 +775,7 @@ export async function updateBookingStatus(
     }
 
     const { id } = req.params;
-    const { bookingStatusId, parkPlace, applyExtraFee, keepKeys, mileageKm, parkingComments, plateNo, carModel, adults, actorName } = req.body;
+    const { bookingStatusId, parkPlace, applyExtraFee, keepKeys, mileageKm, parkingComments, plateNo, carBrand, carModel, carColor, adults, actorName } = req.body;
 
     if (!isValidUUID(id)) {
       res.status(400).json({ error: "Invalid booking ID format" });
@@ -796,12 +792,33 @@ export async function updateBookingStatus(
       return;
     }
 
+    // Plate, brand and model are optional when booking, but every parked car must be identifiable:
+    // each must come with the request or already be stored on the booking.
+    if (bookingStatusId === 'bookingStatus_parked') {
+      const provided = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+      const required: Array<[unknown, 'plateNo' | 'carBrand' | 'carModel', string]> = [
+        [plateNo, 'plateNo', 'Plate number'],
+        [carBrand, 'carBrand', 'Car brand'],
+        [carModel, 'carModel', 'Car model'],
+      ];
+      if (required.some(([value]) => !provided(value))) {
+        const booking = await getBookingById(id);
+        const missing = booking && required.find(([value, field]) => !provided(value) && !booking[field]);
+        if (missing) {
+          res.status(400).json({ error: `${missing[2]} is required when changing status to Parked` });
+          return;
+        }
+      }
+    }
+
     const result = await updateBookingStatusService(id, bookingStatusId, parkPlace, applyExtraFee, {
       keepKeys,
       mileageKm,
       parkingComments,
       plateNo,
+      carBrand,
       carModel,
+      carColor,
       adults,
     }, actorName);
 

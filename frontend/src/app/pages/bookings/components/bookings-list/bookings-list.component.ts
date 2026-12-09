@@ -24,6 +24,7 @@ import { RouterModule } from '@angular/router';
 import { FormAction } from '../../../../shared/enums/form-action.enum';
 import { ImageCarouselComponent } from '../../../../shared/components/image-carousel/image-carousel.component';
 import { PRIMARY_COLOR } from '../../../../shared/constants/theme.constants';
+import { escapeHtml } from '../../../../shared/utils/html.util';
 
 export type PrintableDocType = 'booking-tag' | 'checkin-receipt' | 'checkin-payment' | 'completion-payment' | 'prepaid-payment';
 
@@ -1006,14 +1007,22 @@ export class BookingsListComponent {
               <input id="swal-mileage" class="swal2-input" type="number" min="0" placeholder="Mileage" style="margin: 0; width: 100%; box-sizing: border-box;" />
             </div>
           </div>
-          <div style="display: flex; gap: 12px; margin-bottom: 16px;">
-            <div style="flex: 1;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Plate No.</label>
-              <input id="swal-plate-no" class="swal2-input" placeholder="Plate number" value="${booking.plateNo || ''}" style="margin: 0; width: 100%; box-sizing: border-box;" />
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Plate No. <span style="color: #dc3545;">*</span></label>
+              <input id="swal-plate-no" class="swal2-input" placeholder="Plate number" value="${escapeHtml(booking.plateNo)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
             </div>
-            <div style="flex: 1;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Model</label>
-              <input id="swal-car-model" class="swal2-input" placeholder="Car model" value="${booking.carModel || ''}" style="margin: 0; width: 100%; box-sizing: border-box;" />
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Brand <span style="color: #dc3545;">*</span></label>
+              <input id="swal-car-brand" class="swal2-input" placeholder="Car brand" value="${escapeHtml(booking.carBrand)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
+            </div>
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Model <span style="color: #dc3545;">*</span></label>
+              <input id="swal-car-model" class="swal2-input" placeholder="Car model" value="${escapeHtml(booking.carModel)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
+            </div>
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Color</label>
+              <input id="swal-car-color" class="swal2-input" placeholder="Car color" value="${escapeHtml(booking.carColor)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
             </div>
           </div>
           <div style="display: flex; gap: 12px; margin-bottom: 16px;">
@@ -1178,6 +1187,18 @@ export class BookingsListComponent {
           Swal.showValidationMessage('Parking place must be in format A-000 (e.g., A-001)');
           return false;
         }
+        if (!(document.getElementById('swal-plate-no') as HTMLInputElement).value.trim()) {
+          Swal.showValidationMessage('Plate number is required');
+          return false;
+        }
+        if (!(document.getElementById('swal-car-brand') as HTMLInputElement).value.trim()) {
+          Swal.showValidationMessage('Car brand is required');
+          return false;
+        }
+        if (!(document.getElementById('swal-car-model') as HTMLInputElement).value.trim()) {
+          Swal.showValidationMessage('Car model is required');
+          return false;
+        }
         try {
           const check = await firstValueFrom(this.bookingsService.checkParkPlaceAvailability(parkPlace, booking.id));
           if (!check.available) { Swal.showValidationMessage('This parking place is already occupied by another vehicle'); return false; }
@@ -1228,10 +1249,12 @@ export class BookingsListComponent {
         const mileageStr = (document.getElementById('swal-mileage') as HTMLInputElement).value.trim();
         const mileageKm = mileageStr ? parseInt(mileageStr, 10) : undefined;
         const plateNo = (document.getElementById('swal-plate-no') as HTMLInputElement).value.trim() || undefined;
+        const carBrand = (document.getElementById('swal-car-brand') as HTMLInputElement).value.trim() || undefined;
         const carModel = (document.getElementById('swal-car-model') as HTMLInputElement).value.trim() || undefined;
+        const carColor = (document.getElementById('swal-car-color') as HTMLInputElement).value.trim() || undefined;
         const keepKeys = (document.getElementById('swal-keep-keys') as HTMLInputElement).checked;
         const parkingComments = (document.getElementById('swal-comments') as HTMLTextAreaElement).value.trim() || undefined;
-        return { parkPlace, mileageKm, plateNo, carModel, adults, keepKeys, parkingComments, files: [...modalSelectedFiles], checkinPayment };
+        return { parkPlace, mileageKm, plateNo, carBrand, carModel, carColor, adults, keepKeys, parkingComments, files: [...modalSelectedFiles], checkinPayment };
       },
     }).then((result) => {
       if (result.isConfirmed && result.value) {
@@ -1438,7 +1461,7 @@ export class BookingsListComponent {
     newStatusLabel: string,
     parkPlace?: string,
     applyExtraFee?: boolean,
-    extraFields?: { keepKeys?: boolean; mileageKm?: number; parkingComments?: string; plateNo?: string; carModel?: string; adults?: number },
+    extraFields?: { keepKeys?: boolean; mileageKm?: number; parkingComments?: string; plateNo?: string; carBrand?: string; carModel?: string; carColor?: string; adults?: number },
     onSuccess?: () => void,
   ): void {
     const actorName = this.userProfileService.getDisplayName() || undefined;

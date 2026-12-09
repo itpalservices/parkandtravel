@@ -92,8 +92,8 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       email: ['', [Validators.email]],
       phoneCodeId: ['', Validators.required],
       phone: ['', [Validators.required, Validators.pattern(/^[0-9]{6,15}$/)]],
-      licensePlate: ['', [Validators.required, Validators.minLength(2)]],
-      vehicleBrand: ['', [Validators.required, Validators.minLength(2)]],
+      licensePlate: ['', [Validators.minLength(2)]],
+      vehicleBrand: ['', [Validators.minLength(2)]],
       vehicleModel: [''],
       vehicleColor: [''],
       flightNumber: [''],
@@ -457,9 +457,9 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       email: formValue.email.trim(),
       phoneCodeId: formValue.phoneCodeId,
       phone: formValue.phone.trim(),
-      licensePlate: formValue.licensePlate.trim(),
+      licensePlate: formValue.licensePlate?.trim(),
       vehicleModel: formValue.vehicleModel?.trim(),
-      vehicleBrand: formValue.vehicleBrand.trim(),
+      vehicleBrand: formValue.vehicleBrand?.trim(),
       vehicleColor: formValue.vehicleColor?.trim(),
       checkInDate: this.formatDateForApi(formValue.checkInDate),
       checkInTime: formValue.checkInTime,
@@ -498,7 +498,7 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.submitting = false;
-        this.submitError = err.error?.message || 'Failed to create booking. Please try again.';
+        this.submitError = err.error?.error || err.error?.message || 'Failed to create booking. Please try again.';
       },
     });
   }

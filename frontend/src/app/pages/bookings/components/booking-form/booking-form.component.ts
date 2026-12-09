@@ -24,6 +24,7 @@ import { Subscription, take, firstValueFrom } from 'rxjs';
 import { BookingDetails, ParkingType, ParkingTypesResponse } from '../../../../shared';
 import { BookingImageInfo } from '../../../../shared/models/booking.model';
 import { PhoneCode } from '../../../../shared/models/phone-codes.model';
+import { escapeHtml } from '../../../../shared/utils/html.util';
 import { RoleService, UserRoleInfo } from '../../../../core/services/role.service';
 import { UserProfile, Car } from '../../../../shared/models/user-profile.model';
 import Swal from 'sweetalert2';
@@ -216,8 +217,8 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       email: ['', [Validators.email]],
       phoneCodeId: ['', Validators.required],
       phone: ['', [Validators.required, Validators.pattern(/^[0-9]{6,15}$/)]],
-      licensePlate: ['', [Validators.required, Validators.minLength(2)]],
-      vehicleBrand: ['', [Validators.required, Validators.minLength(2)]],
+      licensePlate: ['', [Validators.minLength(2)]],
+      vehicleBrand: ['', [Validators.minLength(2)]],
       vehicleModel: [''],
       vehicleColor: [''],
       flightNumber: [''],
@@ -494,8 +495,10 @@ export class BookingFormComponent implements OnInit, OnDestroy {
   private async showParkPlaceAndImagesModal(newStatusId: string, newStatusLabel: string): Promise<void> {
     const modalSelectedFiles: File[] = [];
     const modalFileSignatures = new Set<string>();
-    const currentPlateNo = this.bookingForm?.get('licensePlate')?.value || '';
-    const currentCarModel = this.bookingForm?.get('vehicleModel')?.value || '';
+    const currentPlateNo = escapeHtml(this.bookingForm?.get('licensePlate')?.value);
+    const currentCarBrand = escapeHtml(this.bookingForm?.get('vehicleBrand')?.value);
+    const currentCarModel = escapeHtml(this.bookingForm?.get('vehicleModel')?.value);
+    const currentCarColor = escapeHtml(this.bookingForm?.get('vehicleColor')?.value);
     const currentAdults = this.bookingForm?.get('adults')?.value || (this.existingBooking as any)?.adults || 1;
 
     let mandatoryCheckInPayment = false;
@@ -638,14 +641,22 @@ export class BookingFormComponent implements OnInit, OnDestroy {
               <input id="swal-mileage" class="swal2-input" type="number" min="0" placeholder="Mileage" style="margin: 0; width: 100%; box-sizing: border-box;" />
             </div>
           </div>
-          <div style="display: flex; gap: 12px; margin-bottom: 16px;">
-            <div style="flex: 1;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Plate No.</label>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Plate No. <span style="color: #dc3545;">*</span></label>
               <input id="swal-plate-no" class="swal2-input" placeholder="Plate number" value="${currentPlateNo}" style="margin: 0; width: 100%; box-sizing: border-box;" />
             </div>
-            <div style="flex: 1;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Model</label>
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Brand <span style="color: #dc3545;">*</span></label>
+              <input id="swal-car-brand" class="swal2-input" placeholder="Car brand" value="${currentCarBrand}" style="margin: 0; width: 100%; box-sizing: border-box;" />
+            </div>
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Model <span style="color: #dc3545;">*</span></label>
               <input id="swal-car-model" class="swal2-input" placeholder="Car model" value="${currentCarModel}" style="margin: 0; width: 100%; box-sizing: border-box;" />
+            </div>
+            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
+              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Color</label>
+              <input id="swal-car-color" class="swal2-input" placeholder="Car color" value="${currentCarColor}" style="margin: 0; width: 100%; box-sizing: border-box;" />
             </div>
           </div>
           <div style="display: flex; gap: 12px; margin-bottom: 16px;">
@@ -809,6 +820,15 @@ export class BookingFormComponent implements OnInit, OnDestroy {
         if (!/^[A-Z]-\d{3}$/.test(parkPlace)) {
           Swal.showValidationMessage('Parking place must be in format A-000 (e.g., A-001)'); return false;
         }
+        if (!(document.getElementById('swal-plate-no') as HTMLInputElement).value.trim()) {
+          Swal.showValidationMessage('Plate number is required'); return false;
+        }
+        if (!(document.getElementById('swal-car-brand') as HTMLInputElement).value.trim()) {
+          Swal.showValidationMessage('Car brand is required'); return false;
+        }
+        if (!(document.getElementById('swal-car-model') as HTMLInputElement).value.trim()) {
+          Swal.showValidationMessage('Car model is required'); return false;
+        }
         try {
           const check = await firstValueFrom(this.bookingsService.checkParkPlaceAvailability(parkPlace, this.bookingId ?? ''));
           if (!check.available) { Swal.showValidationMessage('This parking place is already occupied by another vehicle'); return false; }
@@ -859,10 +879,12 @@ export class BookingFormComponent implements OnInit, OnDestroy {
         const mileageStr = (document.getElementById('swal-mileage') as HTMLInputElement).value.trim();
         const mileageKm = mileageStr ? parseInt(mileageStr, 10) : undefined;
         const plateNo = (document.getElementById('swal-plate-no') as HTMLInputElement).value.trim() || undefined;
+        const carBrand = (document.getElementById('swal-car-brand') as HTMLInputElement).value.trim() || undefined;
         const carModel = (document.getElementById('swal-car-model') as HTMLInputElement).value.trim() || undefined;
+        const carColor = (document.getElementById('swal-car-color') as HTMLInputElement).value.trim() || undefined;
         const keepKeys = (document.getElementById('swal-keep-keys') as HTMLInputElement).checked;
         const parkingComments = (document.getElementById('swal-comments') as HTMLTextAreaElement).value.trim() || undefined;
-        return { parkPlace, mileageKm, plateNo, carModel, adults, keepKeys, parkingComments, files: [...modalSelectedFiles], checkinPayment };
+        return { parkPlace, mileageKm, plateNo, carBrand, carModel, carColor, adults, keepKeys, parkingComments, files: [...modalSelectedFiles], checkinPayment };
       },
     }).then((result) => {
       if (result.isConfirmed && result.value) {
@@ -1418,7 +1440,9 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       mileageKm?: number;
       parkingComments?: string;
       plateNo?: string;
+      carBrand?: string;
       carModel?: string;
+      carColor?: string;
       adults?: number;
     },
     onSuccess?: () => void,
@@ -1443,6 +1467,13 @@ export class BookingFormComponent implements OnInit, OnDestroy {
         this.isBookingParked = newStatusId === 'bookingStatus_parked';
 
         if (newStatusId === 'bookingStatus_parked') {
+          // Reflect the vehicle details entered in the Parked Details modal.
+          const vehicleUpdates: Record<string, string> = {};
+          if (extraFields?.plateNo !== undefined) vehicleUpdates['licensePlate'] = extraFields.plateNo;
+          if (extraFields?.carBrand !== undefined) vehicleUpdates['vehicleBrand'] = extraFields.carBrand;
+          if (extraFields?.carModel !== undefined) vehicleUpdates['vehicleModel'] = extraFields.carModel;
+          if (extraFields?.carColor !== undefined) vehicleUpdates['vehicleColor'] = extraFields.carColor;
+          this.bookingForm.patchValue(vehicleUpdates, { emitEvent: false });
           this.disableFieldsForParkedBooking();
         } else if (newStatusId === 'bookingStatus_created') {
           this.parkPlace = '';
@@ -2364,9 +2395,9 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       email: formValue.email?.trim(),
       phoneCodeId: formValue.phoneCodeId,
       phone: formValue.phone.trim(),
-      licensePlate: formValue.licensePlate.trim(),
+      licensePlate: formValue.licensePlate?.trim(),
       vehicleModel: formValue.vehicleModel?.trim(),
-      vehicleBrand: formValue.vehicleBrand.trim(),
+      vehicleBrand: formValue.vehicleBrand?.trim(),
       vehicleColor: formValue.vehicleColor?.trim(),
       checkInDate: this.formatDateForApi(formValue.checkInDate),
       checkInTime: formValue.checkInTime,
@@ -2534,7 +2565,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
             toast: true,
             position: 'top-end',
             icon: 'error',
-            title: err.error?.message || 'Failed to create booking. Please try again.',
+            title: err.error?.error || err.error?.message || 'Failed to create booking. Please try again.',
             showConfirmButton: false,
             timer: 4000,
             timerProgressBar: true,

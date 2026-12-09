@@ -113,10 +113,13 @@ function generatePaymentStatusHtml(paymentStatus: 'paid' | 'pending'): string {
           </tr>`;
 }
 
+/** Brand and plate are optional on bookings: build the vehicle text from whatever is set. */
+function formatVehicle(data: BookingEmailData): string {
+  return [data.vehicleBrand, data.vehicleModel].filter(Boolean).join(' ') || '-';
+}
+
 function generateBookingConfirmationHtml(data: BookingEmailData): string {
-  const vehicle = data.vehicleModel
-    ? `${data.vehicleBrand} ${data.vehicleModel}`
-    : data.vehicleBrand;
+  const vehicle = formatVehicle(data);
 
   const vehicleDetails = data.vehicleColor
     ? `${vehicle} (${data.vehicleColor})`
@@ -209,7 +212,7 @@ function generateBookingConfirmationHtml(data: BookingEmailData): string {
                   <td colspan="2" style="padding: 15px 25px;">
                     <p style="margin: 0 0 5px 0; color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Vehicle</p>
                     <p style="margin: 0; color: #1e293b; font-size: 15px; font-weight: 600;">${vehicleDetails}</p>
-                    <p style="margin: 5px 0 0 0; color: #475569; font-size: 14px;">License Plate: <strong>${data.licensePlate}</strong></p>
+                    ${data.licensePlate ? `<p style="margin: 5px 0 0 0; color: #475569; font-size: 14px;">License Plate: <strong>${data.licensePlate}</strong></p>` : ''}
                   </td>
                 </tr>
                 
@@ -345,9 +348,7 @@ function generateBookingConfirmationHtml(data: BookingEmailData): string {
 }
 
 function generateBookingConfirmationText(data: BookingEmailData): string {
-  const vehicle = data.vehicleModel
-    ? `${data.vehicleBrand} ${data.vehicleModel}`
-    : data.vehicleBrand;
+  const vehicle = formatVehicle(data);
 
   let title: string;
   let message: string;
@@ -375,8 +376,7 @@ Check-in: ${formatDate(data.checkInDate)} at ${formatTime(data.checkInTime)}
 Check-out: ${data.checkOutDate ? `${formatDate(data.checkOutDate)}${data.checkOutTime ? ` at ${formatTime(data.checkOutTime)}` : ''}` : 'To be determined'}
 
 Vehicle: ${vehicle}${data.vehicleColor ? ` (${data.vehicleColor})` : ""}
-License Plate: ${data.licensePlate}
-
+${data.licensePlate ? `License Plate: ${data.licensePlate}\n` : ''}
 Parking Type: ${data.parkingType}
 Car Wash: ${data.washService ? "Included" : "Not selected"}
 `;

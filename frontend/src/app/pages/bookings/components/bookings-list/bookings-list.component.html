@@ -377,7 +377,7 @@
                 </div>
               </td>
               <td>
-                <span class="plate-badge">{{ booking.plateNo }}</span>
+                <span class="plate-badge">{{ booking.plateNo || 'N/A' }}</span>
               </td>
               <td>{{ formatVehicle(booking) }}</td>
               <td>{{ booking.carColor }}</td>

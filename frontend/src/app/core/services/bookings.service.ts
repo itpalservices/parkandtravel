@@ -59,7 +59,7 @@ export class BookingsService {
     );
   }
 
-  updateBookingStatus(id: string, bookingStatusId: string, parkPlace?: string, applyExtraFee?: boolean, extraFields?: { keepKeys?: boolean; mileageKm?: number; parkingComments?: string; plateNo?: string; carModel?: string; adults?: number }, actorName?: string): Observable<{ success: boolean; data: { id: string; bookingStatusId: string; bookingStatus: string; parkPlace?: string; actualCheckOut?: string; extraFee?: number } }> {
+  updateBookingStatus(id: string, bookingStatusId: string, parkPlace?: string, applyExtraFee?: boolean, extraFields?: { keepKeys?: boolean; mileageKm?: number; parkingComments?: string; plateNo?: string; carBrand?: string; carModel?: string; carColor?: string; adults?: number }, actorName?: string): Observable<{ success: boolean; data: { id: string; bookingStatusId: string; bookingStatus: string; parkPlace?: string; actualCheckOut?: string; extraFee?: number } }> {
     const body: Record<string, any> = { bookingStatusId };
     if (parkPlace) {
       body['parkPlace'] = parkPlace;

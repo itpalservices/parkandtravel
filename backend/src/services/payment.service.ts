@@ -226,8 +226,8 @@ async function createBookingFromPending(
       email: formData.email,
       mobile: formData.phone,
       phoneCodeId: formData.phoneCodeId || null,
-      plateNo: formData.licensePlate,
-      carBrand: formData.vehicleBrand,
+      plateNo: formData.licensePlate || null,
+      carBrand: formData.vehicleBrand || null,
       carModel: formData.vehicleModel || null,
       carColor: formData.vehicleColor || null,
       returnFlight: formData.flightNumber || null,
@@ -362,8 +362,8 @@ async function createBookingFromAuthPending(
       email: formData.email,
       mobile: formData.phone,
       phoneCodeId: formData.phoneCodeId || null,
-      plateNo: formData.licensePlate,
-      carBrand: formData.vehicleBrand,
+      plateNo: formData.licensePlate || null,
+      carBrand: formData.vehicleBrand || null,
       carModel: formData.vehicleModel || null,
       carColor: formData.vehicleColor || null,
       returnFlight: formData.flightNumber || null,
@@ -500,8 +500,8 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
     description: 'Parking Reservation - Park & Travel',
     successUrl: `${domain}/payment/success?ref=${merchantReference}`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}`,
-    plateNo: formData.licensePlate,
-    carBrand: formData.vehicleBrand,
+    plateNo: formData.licensePlate || undefined,
+    carBrand: formData.vehicleBrand || undefined,
   });
 
   await prisma.pendingBooking.update({
@@ -549,8 +549,8 @@ export async function initiatePaymentForAuthPending(formData: AuthPendingFormDat
     description: 'Parking Reservation - Park & Travel',
     successUrl: `${domain}/payment/success?ref=${merchantReference}&source=auth_pending`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}&source=auth_pending`,
-    plateNo: formData.licensePlate,
-    carBrand: formData.vehicleBrand,
+    plateNo: formData.licensePlate || undefined,
+    carBrand: formData.vehicleBrand || undefined,
   });
 
   await prisma.pendingBooking.update({
