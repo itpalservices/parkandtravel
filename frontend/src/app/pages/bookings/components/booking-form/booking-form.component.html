@@ -701,7 +701,10 @@
 
           <div class="form-actions">
             @if (currentStatusId !== 'bookingStatus_completed') {
-              <button type="submit" class="btn-submit" [disabled]="submitting || paymentInitiating || loadingBooking || checkingAvailability || (availabilityResult && !availabilityResult.available)">
+              @if (isDriverBlockedPastBooking) {
+                <div class="info-alert">Only an admin can edit bookings with a past check-in date.</div>
+              }
+              <button type="submit" class="btn-submit" [disabled]="submitting || paymentInitiating || loadingBooking || checkingAvailability || (availabilityResult && !availabilityResult.available) || isDriverBlockedPastBooking">
                 @if (submitting || paymentInitiating) {
                   <span class="spinner"></span>
                   Processing...

@@ -104,6 +104,11 @@ export class BookingFormComponent implements OnInit, OnDestroy {
 
   minDate: NgbDateStruct;
   checkOutMinDate: NgbDateStruct;
+  /**
+   * Admins may pick past check-in/check-out dates (create and edit). There is no business limit;
+   * the datepicker just needs some floor for its month/year navigation.
+   */
+  private readonly ADMIN_MIN_DATE: NgbDateStruct = { year: 2000, month: 1, day: 1 };
 
   submitting = false;
   paymentInitiating = false;
@@ -249,6 +254,17 @@ export class BookingFormComponent implements OnInit, OnDestroy {
 
   get isPriceTBC(): boolean {
     return !this.returnDetailsEnabled;
+  }
+
+  /**
+   * Drivers cannot update a (non-parked) booking whose stored check-in date is already past:
+   * the backend rejects it (only admins may). Show that up front instead of failing on submit.
+   * Parked bookings save through /parked, which has no such restriction.
+   */
+  get isDriverBlockedPastBooking(): boolean {
+    if (!this.isEditMode || !this.isDriver || this.isAdmin || this.isBookingParked) return false;
+    const checkIn = this.existingBooking ? this.parseApiDate(this.existingBooking.dateFrom) : null;
+    return !!checkIn && this.compareDates(checkIn, this.calendar.getToday()) < 0;
   }
 
   get submitButtonLabel(): string {
@@ -1505,6 +1521,10 @@ export class BookingFormComponent implements OnInit, OnDestroy {
         this.isAdminOrDriver = roleInfo.isAdmin || roleInfo.isDriver;
         this.isAdmin = roleInfo.isAdmin;
         this.isDriver = roleInfo.isDriver;
+        if (this.isAdmin) {
+          this.minDate = this.ADMIN_MIN_DATE;
+          this.updateMinCheckInTime();
+        }
         this.applyAvailableAfterRestriction();
         if (this.isAdmin && this.isEditMode && this.existingBooking) {
           this.deductedAmount = this.existingBooking.deductedAmount ?? 0;
@@ -1975,7 +1995,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
   }
 
   private updateMinCheckInTime(): void {
-    if (this.availableAfterDays === 0) {
+    if (this.isAdmin || this.availableAfterDays === 0) {
       this.minCheckInTime = '';
       return;
     }

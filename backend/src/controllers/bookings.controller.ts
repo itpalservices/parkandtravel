@@ -497,7 +497,8 @@ export async function updateBooking(
     today.setHours(0, 0, 0, 0);
     const existingCheckInDate = new Date(existingBooking.dateFrom);
     existingCheckInDate.setHours(0, 0, 0, 0);
-    if (existingCheckInDate < today) {
+    // Admins may edit (and set) past check-in dates; every other role is still blocked.
+    if (authUser?.role !== "admin" && existingCheckInDate < today) {
       res.status(403).json({ message: "Cannot edit bookings with past check-in dates" });
       return;
     }
