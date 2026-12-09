@@ -18,6 +18,7 @@ import {
 } from '@ng-bootstrap/ng-bootstrap';
 import { ApiService } from '../../core/services/api.service';
 import { FormFieldErrorComponent } from '../../shared/components/form-field-error/form-field-error.component';
+import { UppercaseInputDirective } from '../../shared/directives/uppercase-input.directive';
 import { Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { ParkingType, ParkingTypesResponse } from '../../shared';
 import { PhoneCode } from '../../shared/models/phone-codes.model';
@@ -38,6 +39,7 @@ import Swal from 'sweetalert2';
     NgbDatepickerModule,
     NgbDropdownModule,
     FormFieldErrorComponent,
+    UppercaseInputDirective,
   ],
   templateUrl: './guest-booking.component.html',
   styleUrls: ['./guest-booking.component.scss'],

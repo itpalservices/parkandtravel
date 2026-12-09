@@ -224,7 +224,7 @@
                 id="licensePlate"
                 class="form-control"
                 [class.is-invalid]="hasError('licensePlate')"
-                formControlName="licensePlate"
+                formControlName="licensePlate" appUppercase
                 placeholder="ABC123"
               />
               <app-form-field-error [control]="f['licensePlate']" fieldName="License Plate">

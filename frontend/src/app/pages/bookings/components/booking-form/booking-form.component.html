@@ -358,7 +358,7 @@
                   class="form-control"
                   [class.is-invalid]="hasError('licensePlate')"
                   [class.disabled-field]="f['licensePlate'].disabled"
-                  formControlName="licensePlate"
+                  formControlName="licensePlate" appUppercase
                   placeholder="ABC123"
                 />
                 <app-form-field-error [control]="f['licensePlate']" fieldName="License Plate">
@@ -780,7 +780,7 @@
           id="plateNo"
           class="form-control"
           [class.is-invalid]="hasCarFormError('plateNo')"
-          formControlName="plateNo"
+          formControlName="plateNo" appUppercase
           placeholder="e.g., ABC123"
         />
         @if (hasCarFormError('plateNo')) {

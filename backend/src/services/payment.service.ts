@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma';
+import { normalizePlate } from '../lib/plate';
 import {
   createWalleeTransaction,
   buildPaymentPageUrl,
@@ -226,7 +227,7 @@ async function createBookingFromPending(
       email: formData.email,
       mobile: formData.phone,
       phoneCodeId: formData.phoneCodeId || null,
-      plateNo: formData.licensePlate || null,
+      plateNo: normalizePlate(formData.licensePlate),
       carBrand: formData.vehicleBrand || null,
       carModel: formData.vehicleModel || null,
       carColor: formData.vehicleColor || null,
@@ -362,7 +363,7 @@ async function createBookingFromAuthPending(
       email: formData.email,
       mobile: formData.phone,
       phoneCodeId: formData.phoneCodeId || null,
-      plateNo: formData.licensePlate || null,
+      plateNo: normalizePlate(formData.licensePlate),
       carBrand: formData.vehicleBrand || null,
       carModel: formData.vehicleModel || null,
       carColor: formData.vehicleColor || null,
@@ -503,7 +504,7 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
     description: 'Parking Reservation - Park & Travel',
     successUrl: `${domain}/payment/success?ref=${merchantReference}`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}`,
-    plateNo: formData.licensePlate || undefined,
+    plateNo: normalizePlate(formData.licensePlate) ?? undefined,
     carBrand: formData.vehicleBrand || undefined,
   });
 
@@ -555,7 +556,7 @@ export async function initiatePaymentForAuthPending(formData: AuthPendingFormDat
     description: 'Parking Reservation - Park & Travel',
     successUrl: `${domain}/payment/success?ref=${merchantReference}&source=auth_pending`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}&source=auth_pending`,
-    plateNo: formData.licensePlate || undefined,
+    plateNo: normalizePlate(formData.licensePlate) ?? undefined,
     carBrand: formData.vehicleBrand || undefined,
   });
 
@@ -627,7 +628,7 @@ export async function initiatePaymentForPendingUpdate(pendingId: string, amount:
     description: 'Parking Reservation Update - Park & Travel',
     successUrl: `${domain}/payment/success?ref=${merchantReference}&source=auth_update`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}&source=auth_update`,
-    plateNo: formData.licensePlate || booking.plateNo || undefined,
+    plateNo: normalizePlate(formData.licensePlate) ?? booking.plateNo ?? undefined,
     carBrand: formData.vehicleBrand || booking.carBrand || undefined,
   });
 
@@ -661,7 +662,7 @@ async function applyPendingBookingUpdate(pending: { id: string; formData: any },
   if (formData.email !== undefined) updateData.email = formData.email;
   if (formData.phone !== undefined) updateData.mobile = formData.phone;
   if (formData.phoneCodeId !== undefined) updateData.phoneCodeId = formData.phoneCodeId;
-  if (formData.licensePlate !== undefined) updateData.plateNo = formData.licensePlate;
+  if (formData.licensePlate !== undefined) updateData.plateNo = normalizePlate(formData.licensePlate);
   if (formData.vehicleBrand !== undefined) updateData.carBrand = formData.vehicleBrand;
   if (formData.vehicleModel !== undefined) updateData.carModel = formData.vehicleModel;
   if (formData.vehicleColor !== undefined) updateData.carColor = formData.vehicleColor;

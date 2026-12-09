@@ -21,6 +21,7 @@ import {
 import { ApiService } from '../../../../core/services/api.service';
 import { BookingsService } from '../../../../core/services/bookings.service';
 import { FormFieldErrorComponent } from '../../../../shared/components/form-field-error/form-field-error.component';
+import { makeInputUppercase, UppercaseInputDirective } from '../../../../shared/directives/uppercase-input.directive';
 import { Subscription, take, firstValueFrom } from 'rxjs';
 import { BookingDetails, ParkingType, ParkingTypesResponse } from '../../../../shared';
 import { BookingImageInfo } from '../../../../shared/models/booking.model';
@@ -76,6 +77,7 @@ enum FormType {
     NgbDropdownModule,
     FormFieldErrorComponent,
     ImageCarouselComponent,
+    UppercaseInputDirective,
   ],
   templateUrl: './booking-form.component.html',
   styleUrls: ['./booking-form.component.scss'],
@@ -700,6 +702,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       confirmButtonColor: PRIMARY_COLOR,
       width: 520,
       didOpen: () => {
+        makeInputUppercase(document.getElementById('swal-plate-no') as HTMLInputElement);
         const parkPlaceInput = document.getElementById('swal-park-place') as HTMLInputElement;
         parkPlaceInput.value = '_-___';
         const EDITABLE = [0, 2, 3, 4];
@@ -882,7 +885,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
 
         const mileageStr = (document.getElementById('swal-mileage') as HTMLInputElement).value.trim();
         const mileageKm = mileageStr ? parseInt(mileageStr, 10) : undefined;
-        const plateNo = (document.getElementById('swal-plate-no') as HTMLInputElement).value.trim() || undefined;
+        const plateNo = (document.getElementById('swal-plate-no') as HTMLInputElement).value.trim().toUpperCase() || undefined;
         const carBrand = (document.getElementById('swal-car-brand') as HTMLInputElement).value.trim() || undefined;
         const carModel = (document.getElementById('swal-car-model') as HTMLInputElement).value.trim() || undefined;
         const carColor = (document.getElementById('swal-car-color') as HTMLInputElement).value.trim() || undefined;

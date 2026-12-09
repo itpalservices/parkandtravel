@@ -17,6 +17,7 @@ import {
 } from '@angular/forms';
 import { NgbDropdownModule, NgbModalModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { FormFieldErrorComponent } from '../../shared/components/form-field-error/form-field-error.component';
+import { UppercaseInputDirective } from '../../shared/directives/uppercase-input.directive';
 import { ApiService } from '../../core/services/api.service';
 import { UserProfileService } from '../../core/services/user-profile.service';
 import { RoleService, UserRoleInfo } from '../../core/services/role.service';
@@ -35,6 +36,7 @@ import { PhoneCode } from '../../shared/models/phone-codes.model';
     NgbDropdownModule,
     NgbModalModule,
     FormFieldErrorComponent,
+    UppercaseInputDirective,
   ],
   templateUrl: './user-profile.component.html',
   styleUrl: './user-profile.component.scss',

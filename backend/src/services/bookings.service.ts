@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma";
+import { normalizePlate } from "../lib/plate";
 import {
   getDayEndMinutes,
   buildDateFromCondition,
@@ -779,7 +780,7 @@ export async function createGuestBooking(
       email: params.email,
       mobile: params.phone,
       phoneCodeId: params.phoneCodeId || null,
-      plateNo: params.licensePlate || null,
+      plateNo: normalizePlate(params.licensePlate),
       carBrand: params.vehicleBrand || null,
       carModel: params.vehicleModel,
       carColor: params.vehicleColor,
@@ -910,7 +911,7 @@ export async function createBooking(
       email: params.email,
       mobile: params.phone,
       phoneCodeId: params.phoneCodeId || null,
-      plateNo: params.licensePlate || null,
+      plateNo: normalizePlate(params.licensePlate),
       carBrand: params.vehicleBrand || null,
       carModel: params.vehicleModel,
       carColor: params.vehicleColor,
@@ -1044,7 +1045,7 @@ export async function updateBooking(
   if (params.email !== undefined) updateData.email = params.email;
   if (params.phone !== undefined) updateData.mobile = params.phone;
   if (params.phoneCodeId !== undefined) updateData.phoneCodeId = params.phoneCodeId || null;
-  if (params.licensePlate !== undefined) updateData.plateNo = params.licensePlate;
+  if (params.licensePlate !== undefined) updateData.plateNo = normalizePlate(params.licensePlate);
   if (params.vehicleBrand !== undefined) updateData.carBrand = params.vehicleBrand;
   if (params.vehicleModel !== undefined) updateData.carModel = params.vehicleModel;
   if (params.vehicleColor !== undefined) updateData.carColor = params.vehicleColor;
@@ -1534,7 +1535,7 @@ export async function updateBookingStatus(
       if (extraFields.keepKeys !== undefined) updateData.keepKeys = extraFields.keepKeys;
       if (extraFields.mileageKm !== undefined) updateData.mileageKm = extraFields.mileageKm;
       if (extraFields.parkingComments !== undefined) updateData.parkingComments = extraFields.parkingComments;
-      if (extraFields.plateNo !== undefined) updateData.plateNo = extraFields.plateNo;
+      if (extraFields.plateNo !== undefined) updateData.plateNo = normalizePlate(extraFields.plateNo);
       if (extraFields.carBrand !== undefined) updateData.carBrand = extraFields.carBrand;
       if (extraFields.carModel !== undefined) updateData.carModel = extraFields.carModel;
       if (extraFields.carColor !== undefined) updateData.carColor = extraFields.carColor;

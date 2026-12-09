@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgbActiveOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 import { DateRangePickerComponent, DateRange } from '../../../../shared/components/date-range-picker/date-range-picker.component';
+import { UppercaseInputDirective } from '../../../../shared/directives/uppercase-input.directive';
 import { BookingSortField, BookingsFilterState } from '../../../../shared/models/booking.model';
 import { BOOKING_STATUS_OPTIONS, BOOKING_STATUS_OPTIONS_LABELS } from '../../../../shared/statics/booking-status.model';
 import { CAR_DROP_OFF_OPTIONS, CAR_DROP_OFF_OPTIONS_LABELS } from '../../../../shared/statics/car-drop-off.model';
@@ -16,7 +17,7 @@ interface Option {
 @Component({
   selector: 'app-bookings-filter-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, DateRangePickerComponent],
+  imports: [CommonModule, FormsModule, DateRangePickerComponent, UppercaseInputDirective],
   templateUrl: './bookings-filter-panel.component.html',
   styleUrls: ['./bookings-filter-panel.component.scss'],
 })

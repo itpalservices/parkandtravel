@@ -25,6 +25,7 @@ import { FormAction } from '../../../../shared/enums/form-action.enum';
 import { ImageCarouselComponent } from '../../../../shared/components/image-carousel/image-carousel.component';
 import { PRIMARY_COLOR } from '../../../../shared/constants/theme.constants';
 import { escapeHtml } from '../../../../shared/utils/html.util';
+import { makeInputUppercase } from '../../../../shared/directives/uppercase-input.directive';
 
 export type PrintableDocType = 'booking-tag' | 'checkin-receipt' | 'checkin-payment' | 'completion-payment' | 'prepaid-payment';
 
@@ -1062,6 +1063,7 @@ export class BookingsListComponent {
       confirmButtonColor: PRIMARY_COLOR,
       width: 520,
       didOpen: () => {
+        makeInputUppercase(document.getElementById('swal-plate-no') as HTMLInputElement);
         const parkPlaceInput = document.getElementById('swal-park-place') as HTMLInputElement;
         parkPlaceInput.value = '_-___';
         const EDITABLE = [0, 2, 3, 4];
@@ -1248,7 +1250,7 @@ export class BookingsListComponent {
 
         const mileageStr = (document.getElementById('swal-mileage') as HTMLInputElement).value.trim();
         const mileageKm = mileageStr ? parseInt(mileageStr, 10) : undefined;
-        const plateNo = (document.getElementById('swal-plate-no') as HTMLInputElement).value.trim() || undefined;
+        const plateNo = (document.getElementById('swal-plate-no') as HTMLInputElement).value.trim().toUpperCase() || undefined;
         const carBrand = (document.getElementById('swal-car-brand') as HTMLInputElement).value.trim() || undefined;
         const carModel = (document.getElementById('swal-car-model') as HTMLInputElement).value.trim() || undefined;
         const carColor = (document.getElementById('swal-car-color') as HTMLInputElement).value.trim() || undefined;

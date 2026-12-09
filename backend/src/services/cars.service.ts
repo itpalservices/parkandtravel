@@ -1,4 +1,5 @@
 import { pool } from "../db";
+import { normalizePlate } from "../lib/plate";
 
 export interface Car {
   id: string;
@@ -43,7 +44,7 @@ export async function createCar(
     `INSERT INTO cars ("userId", "carBrand", "carModel", "carColor", "plateNo")
      VALUES ($1, $2, $3, $4, $5)
      RETURNING id, "userId", "carBrand", "carModel", "carColor", "plateNo", "createdAt", "updatedAt"`,
-    [userId, carBrand, carModel, carColor, plateNo]
+    [userId, carBrand, carModel, carColor, normalizePlate(plateNo) ?? plateNo]
   );
   return result.rows[0];
 }
@@ -61,7 +62,7 @@ export async function updateCar(
      SET "carBrand" = $3, "carModel" = $4, "carColor" = $5, "plateNo" = $6, "updatedAt" = NOW()
      WHERE id = $1 AND "userId" = $2
      RETURNING id, "userId", "carBrand", "carModel", "carColor", "plateNo", "createdAt", "updatedAt"`,
-    [id, userId, carBrand, carModel, carColor, plateNo]
+    [id, userId, carBrand, carModel, carColor, normalizePlate(plateNo) ?? plateNo]
   );
   return result.rows[0] || null;
 }
