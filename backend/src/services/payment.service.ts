@@ -9,7 +9,7 @@ import { sendBookingConfirmationEmail } from './email.service';
 import { createReceipt, ReceiptLineInput } from './receipt.service';
 import { generateReceiptPdf } from './pdf.service';
 import { uploadPdfToS3 } from './upload.service';
-import { derivePickUpOption, formatBookingReference, markReceiptDelivered } from './bookings.service';
+import { derivePickUpOption, formatBookingReference, markReceiptDelivered, getCheckOutOrderError } from './bookings.service';
 import {
   getPriceSettings,
   calculateDays,
@@ -473,6 +473,9 @@ async function createBookingFromAuthPending(
 }
 
 export async function initiatePaymentForPending(formData: GuestFormData): Promise<{ paymentUrl: string }> {
+  const checkOutOrderError = getCheckOutOrderError(formData.checkInDate, formData.checkInTime, formData.checkOutDate, formData.checkOutTime);
+  if (checkOutOrderError) throw new Error(checkOutOrderError);
+
   const priceSettings = await getPriceSettings();
   const finalPrice = calculateFinalPrice(formData, priceSettings);
 
@@ -514,6 +517,9 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
 }
 
 export async function initiatePaymentForAuthPending(formData: AuthPendingFormData, userId: string): Promise<{ paymentUrl: string }> {
+  const checkOutOrderError = getCheckOutOrderError(formData.checkInDate, formData.checkInTime, formData.checkOutDate, formData.checkOutTime);
+  if (checkOutOrderError) throw new Error(checkOutOrderError);
+
   // Price on the server (the caller has already set discountPercentage from the user's profile)
   // instead of charging whatever amount the browser sent.
   const priceSettings = await getPriceSettings();

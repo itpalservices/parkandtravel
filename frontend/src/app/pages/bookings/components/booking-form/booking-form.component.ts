@@ -1,9 +1,11 @@
 import { Component, inject, OnInit, OnDestroy, ViewChild, TemplateRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
+  AbstractControl,
   FormBuilder,
   FormGroup,
   ReactiveFormsModule,
+  ValidationErrors,
   Validators,
   FormsModule,
 } from '@angular/forms';
@@ -12,7 +14,6 @@ import {
   NgbDatepickerModule,
   NgbDateStruct,
   NgbCalendar,
-  NgbDate,
   NgbDropdownModule,
   NgbModal,
   NgbModalRef,
@@ -25,6 +26,10 @@ import { BookingDetails, ParkingType, ParkingTypesResponse } from '../../../../s
 import { BookingImageInfo } from '../../../../shared/models/booking.model';
 import { PhoneCode } from '../../../../shared/models/phone-codes.model';
 import { escapeHtml } from '../../../../shared/utils/html.util';
+import {
+  CHECK_OUT_NOT_AFTER_CHECK_IN,
+  isSameDayCheckOutNotAfterCheckIn,
+} from '../../../../shared/utils/booking-dates.util';
 import { RoleService, UserRoleInfo } from '../../../../core/services/role.service';
 import { UserProfile, Car } from '../../../../shared/models/user-profile.model';
 import Swal from 'sweetalert2';
@@ -205,10 +210,10 @@ export class BookingFormComponent implements OnInit, OnDestroy {
 
     const today = this.calendar.getToday();
     const tomorrow = this.calendar.getNext(today, 'd', 1);
-    const dayAfterTomorrow = this.calendar.getNext(tomorrow, 'd', 1);
     this.minDate = today;
-    this.checkOutMinDate = this.calendar.getNext(today, 'd', 1);
-    this.initForm(tomorrow, dayAfterTomorrow);
+    // Check-out may be on the check-in day (its time must then be later); it defaults to that day.
+    this.checkOutMinDate = today;
+    this.initForm(tomorrow, tomorrow);
   }
 
   private initForm(defaultCheckIn: NgbDateStruct, defaultCheckOut: NgbDateStruct): void {
@@ -362,15 +367,14 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     if (hasReturnDetails) {
       this.bookingForm.get('flightNumber')?.setValidators([Validators.required]);
       this.bookingForm.get('checkOutDate')?.setValidators([Validators.required]);
-      this.bookingForm.get('checkOutTime')?.setValidators([Validators.required]);
+      this.bookingForm.get('checkOutTime')?.setValidators([Validators.required, this.checkOutAfterCheckInValidator]);
       ['flightNumber', 'checkOutDate', 'checkOutTime'].forEach((field) => {
         this.bookingForm.get(field)?.updateValueAndValidity({ emitEvent: false });
       });
     }
 
     if (checkInDate) {
-      const checkInNgbDate = new NgbDate(checkInDate.year, checkInDate.month, checkInDate.day);
-      this.checkOutMinDate = this.calendar.getNext(checkInNgbDate, 'd', 1);
+      this.checkOutMinDate = checkInDate;
     }
 
     this.washServiceEnabled = booking.washService;
@@ -432,7 +436,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     if (this.returnDetailsEnabled) {
       this.bookingForm.get('flightNumber')?.setValidators([Validators.required]);
       this.bookingForm.get('checkOutDate')?.setValidators([Validators.required]);
-      this.bookingForm.get('checkOutTime')?.setValidators([Validators.required]);
+      this.bookingForm.get('checkOutTime')?.setValidators([Validators.required, this.checkOutAfterCheckInValidator]);
     } else {
       returnFields.forEach((field) => {
         this.bookingForm.get(field)?.clearValidators();
@@ -1971,12 +1975,11 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       .get('checkInDate')
       ?.valueChanges.subscribe((checkInDate: NgbDateStruct | null) => {
         if (checkInDate) {
-          const checkInNgbDate = new NgbDate(checkInDate.year, checkInDate.month, checkInDate.day);
-          const nextDay = this.calendar.getNext(checkInNgbDate, 'd', 1);
-          this.checkOutMinDate = nextDay;
+          // Same-day check-out is allowed: keep check-out on or after the check-in day.
+          this.checkOutMinDate = checkInDate;
           const checkOutDate = this.bookingForm.get('checkOutDate')?.value;
-          if (checkOutDate && this.compareDates(checkOutDate, nextDay) < 0) {
-            this.bookingForm.patchValue({ checkOutDate: nextDay });
+          if (checkOutDate && this.compareDates(checkOutDate, checkInDate) < 0) {
+            this.bookingForm.patchValue({ checkOutDate: checkInDate });
           }
           this.updateMinCheckInTime();
           this.checkAvailability();
@@ -1988,6 +1991,13 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     this.bookingForm.get('checkOutDate')?.valueChanges.subscribe(() => {
       this.storedFinalPrice = null;
       this.storedPreDeductionPrice = null;
+    });
+
+    // The check-out time rule depends on the dates and the check-in time: re-check it when they change.
+    ['checkInDate', 'checkInTime', 'checkOutDate'].forEach((field) => {
+      this.bookingForm.get(field)?.valueChanges.subscribe(() => {
+        this.bookingForm.get('checkOutTime')?.updateValueAndValidity({ emitEvent: false });
+      });
     });
 
     this.bookingForm.get('parkingType')?.valueChanges.subscribe(() => {
@@ -2007,14 +2017,13 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     const today = this.calendar.getToday();
     const newMinDate = this.calendar.getNext(today, 'd', this.availableAfterDays);
     this.minDate = newMinDate;
-    this.checkOutMinDate = this.calendar.getNext(newMinDate, 'd', 1);
+    this.checkOutMinDate = newMinDate;
 
     const currentCheckIn = this.bookingForm.get('checkInDate')?.value;
     if (!currentCheckIn || this.compareDates(currentCheckIn, newMinDate) < 0) {
-      const newDefaultCheckOut = this.calendar.getNext(newMinDate, 'd', 1);
       this.bookingForm.patchValue({
         checkInDate: newMinDate,
-        checkOutDate: newDefaultCheckOut,
+        checkOutDate: newMinDate,
       });
     }
 
@@ -2343,8 +2352,26 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     return this.compareDates(date, this.minDate) < 0;
   };
 
+  readonly checkOutTimeMessages = {
+    [CHECK_OUT_NOT_AFTER_CHECK_IN]: 'Check-out time must be later than the check-in time on the same day',
+  };
+
   isCheckOutDateDisabled = (date: NgbDateStruct): boolean => {
     return this.compareDates(date, this.checkOutMinDate) < 0;
+  };
+
+  /** On a same-day booking the check-out time must be later than the check-in time. */
+  private checkOutAfterCheckInValidator = (control: AbstractControl): ValidationErrors | null => {
+    const form = this.bookingForm;
+    if (!form) return null;
+    return isSameDayCheckOutNotAfterCheckIn(
+      form.get('checkInDate')?.value,
+      form.get('checkInTime')?.value,
+      form.get('checkOutDate')?.value,
+      control.value,
+    )
+      ? { [CHECK_OUT_NOT_AFTER_CHECK_IN]: true }
+      : null;
   };
 
   onCheckInDateSelect(date: NgbDateStruct): void {

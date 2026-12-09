@@ -552,7 +552,7 @@
                     formControlName="checkOutTime"
                     step="60"
                   />
-                  <app-form-field-error [control]="f['checkOutTime']" fieldName="Check-out Time">
+                  <app-form-field-error [control]="f['checkOutTime']" fieldName="Check-out Time" [customMessages]="checkOutTimeMessages">
                   </app-form-field-error>
                 </div>
               </div>

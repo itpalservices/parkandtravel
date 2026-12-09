@@ -133,6 +133,27 @@ function isValidDateFormat(dateStr: string): boolean {
   return !isNaN(date.getTime());
 }
 
+/**
+ * Check-out may be on the same day as check-in, but then its time must be later than the check-in
+ * time. Dates are "YYYY-MM-DD" and times "HH:mm" (or "HH:mm:ss"), so string comparison orders them.
+ * Returns an error message, or null when the order is valid or there is nothing to compare.
+ */
+function getCheckOutOrderError(
+  checkInDate?: string | null,
+  checkInTime?: string | null,
+  checkOutDate?: string | null,
+  checkOutTime?: string | null,
+): string | null {
+  if (!checkInDate || !checkOutDate) return null;
+  const inDate = checkInDate.substring(0, 10);
+  const outDate = checkOutDate.substring(0, 10);
+  if (outDate < inDate) return "Check-out date cannot be before the check-in date";
+  if (outDate === inDate && checkInTime && checkOutTime && checkOutTime.substring(0, 5) <= checkInTime.substring(0, 5)) {
+    return "Check-out time must be later than the check-in time on the same day";
+  }
+  return null;
+}
+
 function isDateInPast(dateStr: string): boolean {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -2656,4 +2677,4 @@ export async function emailBookingTagForBooking(bookingId: string, email: string
   });
 }
 
-export { isValidDateFormat, isDateInPast, isValidUUID };
+export { isValidDateFormat, isDateInPast, isValidUUID, getCheckOutOrderError };

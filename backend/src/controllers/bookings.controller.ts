@@ -7,6 +7,7 @@ import {
   isValidDateFormat,
   isDateInPast,
   isValidUUID,
+  getCheckOutOrderError,
   createGuestBooking as createGuestBookingService,
   createBooking as createBookingService,
   updateBooking as updateBookingService,
@@ -309,6 +310,12 @@ export async function createGuestBooking(
       return;
     }
 
+    const checkOutOrderError = getCheckOutOrderError(checkInDate, checkInTime, checkOutDate, checkOutTime);
+    if (checkOutOrderError) {
+      res.status(400).json({ error: checkOutOrderError });
+      return;
+    }
+
     const availableAfterDays = await getAvailableAfterDays();
     const daysRequired = Math.max(1, availableAfterDays);
     const today = new Date();
@@ -389,6 +396,12 @@ export async function createBooking(
       !dropOffOption
     ) {
       res.status(400).json({ error: "Missing required fields" });
+      return;
+    }
+
+    const checkOutOrderError = getCheckOutOrderError(checkInDate, checkInTime, checkOutDate, checkOutTime);
+    if (checkOutOrderError) {
+      res.status(400).json({ error: checkOutOrderError });
       return;
     }
 
@@ -536,15 +549,11 @@ export async function updateBooking(
       return;
     }
 
-    if (checkInDate && checkOutDate) {
-      const checkIn = new Date(checkInDate);
-      const checkOut = new Date(checkOutDate);
-      if (checkIn >= checkOut) {
-        res
-          .status(400)
-          .json({ error: "Check-out date must be after check-in date" });
-        return;
-      }
+    // Same-day check-out is allowed as long as the check-out time is later than the check-in time.
+    const checkOutOrderError = getCheckOutOrderError(checkInDate, checkInTime, checkOutDate, checkOutTime);
+    if (checkOutOrderError) {
+      res.status(400).json({ error: checkOutOrderError });
+      return;
     }
 
     const isAdmin = authUser?.role === "admin";
@@ -629,6 +638,12 @@ export async function stageBookingUpdate(
       userId,
       finalPrice,
     } = req.body;
+
+    const checkOutOrderError = getCheckOutOrderError(checkInDate, checkInTime, checkOutDate, checkOutTime);
+    if (checkOutOrderError) {
+      res.status(400).json({ error: checkOutOrderError });
+      return;
+    }
 
     const authUser = req.authUser;
     const isAdmin = authUser?.role === 'admin' || authUser?.role === 'driver';
