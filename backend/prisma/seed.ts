@@ -87,6 +87,8 @@ async function main() {
       { id: "configurationSetting_availableAfter", value: "0" },
       { id: "configurationSetting_tax", value: "0" },
       { id: "configurationSetting_showGuestForm", value: "true" },
+      // "24h" or "12h": how every time field is shown and entered.
+      { id: "configurationSetting_timeFormat", value: "24h" },
       { id: "configurationSetting_companyVatNo", value: null },
       { id: "configurationSetting_companyName", value: null },
       { id: "configurationSetting_companyPhone1", value: null },

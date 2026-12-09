@@ -21,7 +21,7 @@ import { UppercaseInputDirective } from '../../shared/directives/uppercase-input
 import { ApiService } from '../../core/services/api.service';
 import { UserProfileService } from '../../core/services/user-profile.service';
 import { RoleService, UserRoleInfo } from '../../core/services/role.service';
-import { SettingsService, ConfigurationSettings } from '../../core/services/settings.service';
+import { SettingsService, ConfigurationSettings, TimeFormat } from '../../core/services/settings.service';
 import Swal from 'sweetalert2';
 import { Car, UserProfile } from '../../shared/models/user-profile.model';
 import { PhoneCode } from '../../shared/models/phone-codes.model';
@@ -69,6 +69,7 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
   airportDelivery = true;
   returnDetailsDefault = false;
   showGuestForm = true;
+  timeFormat: TimeFormat = '24h';
   defaultParkingType = 'parkingType_covered';
   availableAfter = 0;
   priceIncrementsCovered: number[] = [];
@@ -247,6 +248,7 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
         this.airportDelivery = settings.airportDelivery ?? true;
         this.returnDetailsDefault = settings.returnDetailsDefault ?? false;
         this.showGuestForm = settings.showGuestForm ?? true;
+        this.timeFormat = settings.timeFormat === '12h' ? '12h' : '24h';
         this.offerWashService = settings.priceWash !== null;
         this.priceIncrementsCovered = settings.priceIncrementsCovered || [];
         this.priceIncrementsUncovered = settings.priceIncrementsUncovered || [];
@@ -382,7 +384,8 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
         : 0,
       returnDetailsDefault: this.returnDetailsDefault,
       defaultParkingType: this.defaultParkingType,
-      showGuestForm: this.showGuestForm
+      showGuestForm: this.showGuestForm,
+      timeFormat: this.timeFormat
     };
 
     this.settingsService.updateSettings(data).subscribe({

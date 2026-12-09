@@ -3,6 +3,8 @@ import {
   getSettings,
   updateSettings,
   isGuestFormEnabled,
+  getTimeFormat,
+  parseTimeFormat,
   ConfigurationSettings,
   PARKING_TYPE_IDS,
 } from "../services/settings.service";
@@ -13,8 +15,8 @@ export async function getPublicSettingsHandler(
   res: Response
 ): Promise<void> {
   try {
-    const showGuestForm = await isGuestFormEnabled();
-    res.json({ showGuestForm });
+    const [showGuestForm, timeFormat] = await Promise.all([isGuestFormEnabled(), getTimeFormat()]);
+    res.json({ showGuestForm, timeFormat });
   } catch (error) {
     console.error("Error getting public settings:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -164,6 +166,8 @@ export async function updateSettingsHandler(
       returnDetailsDefault: data.returnDetailsDefault !== undefined ? Boolean(data.returnDetailsDefault) : false,
       defaultParkingType: data.defaultParkingType,
       showGuestForm: data.showGuestForm !== undefined ? Boolean(data.showGuestForm) : true,
+      // Left unchanged when not sent.
+      timeFormat: data.timeFormat !== undefined ? parseTimeFormat(data.timeFormat) : undefined,
     };
 
     if (validatedData.availableUncovered && validatedData.availableUncovered > 0) {

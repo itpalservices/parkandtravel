@@ -19,7 +19,12 @@ export interface ConfigurationSettings {
   returnDetailsDefault: boolean;
   defaultParkingType: string;
   showGuestForm: boolean;
+  timeFormat: TimeFormat;
 }
+
+/** How times are shown and entered in every time field: 24-hour ("14:30") or 12-hour ("02:30 PM"). */
+export type TimeFormat = '24h' | '12h';
+const DEFAULT_TIME_FORMAT: TimeFormat = '24h';
 
 export const PARKING_TYPE_IDS = ['parkingType_covered', 'parkingType_uncovered'] as const;
 const DEFAULT_PARKING_TYPE_FALLBACK = 'parkingType_covered';
@@ -42,7 +47,8 @@ const SETTING_KEYS = {
   availableAfter: "configurationSetting_availableAfter",
   returnDetailsDefault: "configurationSetting_returnDetailsDefault",
   defaultParkingType: "configurationSetting_defaultParkingType",
-  showGuestForm: "configurationSetting_showGuestForm"
+  showGuestForm: "configurationSetting_showGuestForm",
+  timeFormat: "configurationSetting_timeFormat"
 };
 
 interface SettingRow {
@@ -82,8 +88,22 @@ export async function getSettings(): Promise<ConfigurationSettings> {
     availableAfter: parseIntOrNull(settingsMap.get(SETTING_KEYS.availableAfter)) ?? 0,
     returnDetailsDefault: parseBoolean(settingsMap.get(SETTING_KEYS.returnDetailsDefault)),
     defaultParkingType: parseParkingTypeId(settingsMap.get(SETTING_KEYS.defaultParkingType)),
-    showGuestForm: parseBoolean(settingsMap.get(SETTING_KEYS.showGuestForm))
+    showGuestForm: parseBoolean(settingsMap.get(SETTING_KEYS.showGuestForm)),
+    timeFormat: parseTimeFormat(settingsMap.get(SETTING_KEYS.timeFormat))
   };
+}
+
+/** Public (no login needed): the guest form and every time field use it. */
+export async function getTimeFormat(): Promise<TimeFormat> {
+  const result = await prisma.$queryRawUnsafe<{ value: string | null }[]>(
+    `SELECT value FROM configuration_settings WHERE id = $1`,
+    SETTING_KEYS.timeFormat
+  );
+  return parseTimeFormat(result[0]?.value);
+}
+
+export function parseTimeFormat(value: unknown): TimeFormat {
+  return value === '12h' || value === '24h' ? value : DEFAULT_TIME_FORMAT;
 }
 
 export async function isGuestFormEnabled(): Promise<boolean> {
@@ -227,6 +247,13 @@ export async function updateSettings(
     updates.push({
       id: SETTING_KEYS.showGuestForm,
       value: JSON.stringify(data.showGuestForm),
+    });
+  }
+
+  if (data.timeFormat !== undefined) {
+    updates.push({
+      id: SETTING_KEYS.timeFormat,
+      value: parseTimeFormat(data.timeFormat),
     });
   }
 

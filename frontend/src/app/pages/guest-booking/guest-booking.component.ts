@@ -19,6 +19,7 @@ import {
 import { ApiService } from '../../core/services/api.service';
 import { FormFieldErrorComponent } from '../../shared/components/form-field-error/form-field-error.component';
 import { UppercaseInputDirective } from '../../shared/directives/uppercase-input.directive';
+import { TimeInputComponent } from '../../shared/components/time-input/time-input.component';
 import { Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { ParkingType, ParkingTypesResponse } from '../../shared';
 import { PhoneCode } from '../../shared/models/phone-codes.model';
@@ -40,6 +41,7 @@ import Swal from 'sweetalert2';
     NgbDropdownModule,
     FormFieldErrorComponent,
     UppercaseInputDirective,
+    TimeInputComponent,
   ],
   templateUrl: './guest-booking.component.html',
   styleUrls: ['./guest-booking.component.scss'],
@@ -394,6 +396,10 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
 
   isCheckOutDateDisabled = (date: NgbDateStruct): boolean => {
     return this.compareDates(date, this.checkOutMinDate) < 0;
+  };
+
+  readonly checkInTimeMessages = {
+    minTime: 'Check-in time cannot be earlier than the current time',
   };
 
   readonly checkOutTimeMessages = {

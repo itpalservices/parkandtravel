@@ -696,6 +696,27 @@
                 </div>
               </div>
 
+              <div class="settings-group">
+                <h4>Time Format</h4>
+                <small class="form-text text-muted" style="margin-bottom: 12px; display: block;">
+                  How every time field is shown and entered, e.g. check-in and check-out times.
+                </small>
+
+                <div class="form-group">
+                  <label for="timeFormat">Format</label>
+                  <select
+                    id="timeFormat"
+                    class="form-control"
+                    style="max-width: 260px;"
+                    [(ngModel)]="timeFormat"
+                    [ngModelOptions]="{ standalone: true }"
+                  >
+                    <option value="24h">24-hour (e.g. 14:30)</option>
+                    <option value="12h">12-hour AM/PM (e.g. 02:30 PM)</option>
+                  </select>
+                </div>
+              </div>
+
               <div class="settings-group" style="border-bottom: none; padding-bottom: 0px">
                 <h4>Guest Booking</h4>
                 <small class="form-text text-muted" style="margin-bottom: 12px; display: block;">

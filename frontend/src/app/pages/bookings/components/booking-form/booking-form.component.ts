@@ -22,6 +22,7 @@ import { ApiService } from '../../../../core/services/api.service';
 import { BookingsService } from '../../../../core/services/bookings.service';
 import { FormFieldErrorComponent } from '../../../../shared/components/form-field-error/form-field-error.component';
 import { makeInputUppercase, UppercaseInputDirective } from '../../../../shared/directives/uppercase-input.directive';
+import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 import { Subscription, take, firstValueFrom } from 'rxjs';
 import { BookingDetails, ParkingType, ParkingTypesResponse } from '../../../../shared';
 import { BookingImageInfo } from '../../../../shared/models/booking.model';
@@ -78,6 +79,7 @@ enum FormType {
     FormFieldErrorComponent,
     ImageCarouselComponent,
     UppercaseInputDirective,
+    TimeInputComponent,
   ],
   templateUrl: './booking-form.component.html',
   styleUrls: ['./booking-form.component.scss'],
@@ -2353,6 +2355,10 @@ export class BookingFormComponent implements OnInit, OnDestroy {
 
   isDateDisabled = (date: NgbDateStruct): boolean => {
     return this.compareDates(date, this.minDate) < 0;
+  };
+
+  readonly checkInTimeMessages = {
+    minTime: 'Check-in time cannot be earlier than the current time',
   };
 
   readonly checkOutTimeMessages = {

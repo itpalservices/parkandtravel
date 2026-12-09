@@ -434,16 +434,13 @@
 
               <div class="form-group">
                 <label for="checkInTime">Check-in Time *</label>
-                <input
-                  type="time"
+                <app-time-input
                   id="checkInTime"
-                  class="form-control time-input"
                   [class.is-invalid]="hasError('checkInTime')"
                   formControlName="checkInTime"
-                  step="60"
                   [min]="minCheckInTime"
-                />
-                <app-form-field-error [control]="f['checkInTime']" fieldName="Check-in Time">
+                ></app-time-input>
+                <app-form-field-error [control]="f['checkInTime']" fieldName="Check-in Time" [customMessages]="checkInTimeMessages">
                 </app-form-field-error>
               </div>
             </div>
@@ -544,14 +541,11 @@
 
                 <div class="form-group">
                   <label for="checkOutTime">Check-out Time *</label>
-                  <input
-                    type="time"
+                  <app-time-input
                     id="checkOutTime"
-                    class="form-control time-input"
                     [class.is-invalid]="hasError('checkOutTime')"
                     formControlName="checkOutTime"
-                    step="60"
-                  />
+                  ></app-time-input>
                   <app-form-field-error [control]="f['checkOutTime']" fieldName="Check-out Time" [customMessages]="checkOutTimeMessages">
                   </app-form-field-error>
                 </div>
