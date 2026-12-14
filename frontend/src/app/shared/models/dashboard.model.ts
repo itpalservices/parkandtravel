@@ -2,6 +2,8 @@ export interface CheckInOutItem {
   id: string;
   plateNo: string;
   customerName: string;
+  phoneNumber: string;
+  phoneCode: string | null;
   date: string;
   time: string;
   flightNumber: string;

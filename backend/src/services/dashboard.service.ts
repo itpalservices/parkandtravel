@@ -20,6 +20,8 @@ export interface CheckInOutItem {
   id: string;
   plateNo: string;
   customerName: string;
+  phoneNumber: string;
+  phoneCode: string | null;
   date: string;
   time: string;
   flightNumber: string;
@@ -135,6 +137,8 @@ interface BookingRow {
   plateNo: string | null;
   name: string;
   surname: string;
+  mobile: string | null;
+  phoneCodeValue: string | null;
   dateFrom: Date;
   dateTo: Date;
   timeFrom: Date | null;
@@ -159,18 +163,22 @@ export async function getCheckIns(
   }
 
   const bookings = await prisma.$queryRawUnsafe<BookingRow[]>(`
-    SELECT id, "plateNo", name, surname, "dateFrom", "timeFrom", "returnFlight"
-    FROM bookings 
-    WHERE deleteflag = 0 
+    SELECT b.id, b."plateNo", b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue",
+      b."dateFrom", b."timeFrom", b."returnFlight"
+    FROM bookings b
+    LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+    WHERE b.deleteflag = 0 
       AND ${dateCondition}
-      AND "bookingStatusId" = 'bookingStatus_created'
-    ORDER BY "dateFrom" ASC, "timeFrom" ASC
+      AND b."bookingStatusId" = 'bookingStatus_created'
+    ORDER BY b."dateFrom" ASC, b."timeFrom" ASC
   `);
 
   return bookings.map((b) => ({
     id: b.id,
     plateNo: b.plateNo || "",
     customerName: `${b.name} ${b.surname}`.trim(),
+    phoneNumber: b.mobile || "",
+    phoneCode: b.phoneCodeValue,
     date: formatDisplayDate(new Date(b.dateFrom)),
     time: formatTime(b.timeFrom),
     flightNumber: b.returnFlight || "",
@@ -194,18 +202,22 @@ export async function getCheckOuts(
   }
 
   const bookings = await prisma.$queryRawUnsafe<BookingRow[]>(`
-    SELECT id, "plateNo", name, surname, "dateTo", "timeTo", "returnFlight"
-    FROM bookings 
-    WHERE deleteflag = 0 
+    SELECT b.id, b."plateNo", b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue",
+      b."dateTo", b."timeTo", b."returnFlight"
+    FROM bookings b
+    LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+    WHERE b.deleteflag = 0 
       AND ${dateCondition}
-      AND "bookingStatusId" = 'bookingStatus_parked'
-    ORDER BY "dateTo" ASC, "timeTo" ASC
+      AND b."bookingStatusId" = 'bookingStatus_parked'
+    ORDER BY b."dateTo" ASC, b."timeTo" ASC
   `);
 
   return bookings.map((b) => ({
     id: b.id,
     plateNo: b.plateNo || "",
     customerName: `${b.name} ${b.surname}`.trim(),
+    phoneNumber: b.mobile || "",
+    phoneCode: b.phoneCodeValue,
     date: formatDisplayDate(new Date(b.dateTo)),
     time: formatTime(b.timeTo),
     flightNumber: b.returnFlight || "",

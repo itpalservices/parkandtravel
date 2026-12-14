@@ -211,7 +211,7 @@
               <div class="checkinout-item">
                 <div class="item-left">
                   <span class="license-plate">{{ item.plateNo }}</span>
-                  <span class="customer-name">{{ item.customerName }}</span>
+                  <span class="customer-name">{{ item.customerName }}@if (item.phoneNumber) { (@if (getTelHref(item); as telHref) {<a [href]="telHref" class="tel-link">{{ item.phoneNumber }}</a>} @else {{{ item.phoneNumber }}})}</span>
                 </div>
                 <div class="item-right">
                   <span class="datetime">{{ item.date }} {{ item.time }}</span>
@@ -267,7 +267,7 @@
               <div class="checkinout-item">
                 <div class="item-left">
                   <span class="license-plate">{{ item.plateNo }}</span>
-                  <span class="customer-name">{{ item.customerName }}</span>
+                  <span class="customer-name">{{ item.customerName }}@if (item.phoneNumber) { (@if (getTelHref(item); as telHref) {<a [href]="telHref" class="tel-link">{{ item.phoneNumber }}</a>} @else {{{ item.phoneNumber }}})}</span>
                 </div>
                 <div class="item-right">
                   <span class="datetime">{{ item.date }} {{ item.time }}</span>

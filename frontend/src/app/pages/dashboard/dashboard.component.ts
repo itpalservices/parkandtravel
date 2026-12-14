@@ -6,6 +6,7 @@ import { DateRangePickerComponent, DateRange } from '../../shared/components/dat
 import { ApiService } from '../../core/services/api.service';
 import { CardType, CheckInOutItem, DashboardStats } from '../../shared/models/dashboard.model';
 import { DashboardDetailsComponent } from './dashboard-details/dashboard-details.component';
+import { buildTelHref } from '../../shared/utils/phone.util';
 
 @Component({
   selector: 'app-dashboard',
@@ -65,6 +66,11 @@ export class DashboardComponent implements OnInit {
         this.loading = false;
       }
     });
+  }
+
+  /** `tel:` link for an Upcoming Check-In/Out item's phone, or null when it has none. */
+  getTelHref(item: CheckInOutItem): string | null {
+    return buildTelHref(item.phoneCode, item.phoneNumber);
   }
 
   private loadCheckIns(dateFrom: string, dateTo: string): void {
