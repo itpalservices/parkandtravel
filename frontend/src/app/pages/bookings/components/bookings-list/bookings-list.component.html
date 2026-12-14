@@ -5,28 +5,9 @@
         <thead>
           <tr>
             <th class="actions-col"></th>
-            <th class="sortable-col" (click)="onSortClick('status')">Status{{ sortIndicator('status') }}</th>
-            <th class="sortable-col" (click)="onSortClick('name')">Full Name{{ sortIndicator('name') }}</th>
-            <th class="sortable-col" (click)="onSortClick('plateNo')">Plate No.{{ sortIndicator('plateNo') }}</th>
-            <th class="sortable-col" (click)="onSortClick('vehicle')">Vehicle / Model{{ sortIndicator('vehicle') }}</th>
-            <th class="sortable-col" (click)="onSortClick('carColor')">Vehicle Color{{ sortIndicator('carColor') }}</th>
-            <th class="sortable-col" (click)="onSortClick('checkIn')">Check In{{ sortIndicator('checkIn') }}</th>
-            @if (isAdmin) {
-              <th class="sortable-col" (click)="onSortClick('checkInBy')">Check In By{{ sortIndicator('checkInBy') }}</th>
+            @for (column of visibleColumns; track column.id) {
+              <th class="sortable-col" (click)="onSortClick(column.id)">{{ column.label }}{{ sortIndicator(column.id) }}</th>
             }
-            <th class="sortable-col" (click)="onSortClick('dropOff')">Car Drop-off{{ sortIndicator('dropOff') }}</th>
-            <th class="sortable-col" (click)="onSortClick('checkOut')">Check Out{{ sortIndicator('checkOut') }}</th>
-            @if (isAdmin) {
-              <th class="sortable-col" (click)="onSortClick('checkOutBy')">Check Out By{{ sortIndicator('checkOutBy') }}</th>
-            }
-            <th class="sortable-col" (click)="onSortClick('pickUp')">Car Pick-up{{ sortIndicator('pickUp') }}</th>
-            <th class="sortable-col" (click)="onSortClick('returnFlight')">Flight No.{{ sortIndicator('returnFlight') }}</th>
-            <th class="sortable-col" (click)="onSortClick('parkingType')">Parking Type{{ sortIndicator('parkingType') }}</th>
-            <th class="sortable-col" (click)="onSortClick('washService')">Wash Service{{ sortIndicator('washService') }}</th>
-            @if (isAdmin) {
-              <th class="sortable-col" (click)="onSortClick('source')">Source{{ sortIndicator('source') }}</th>
-            }
-            <th class="sortable-col" (click)="onSortClick('finalPrice')">Price{{ sortIndicator('finalPrice') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -272,224 +253,252 @@
               } @else {
                 <td class="actions-col"></td>
               }
-              <td>
-                <div class="status-cell">
-                  <div class="status-left">
-                    @if (
-                      booking.bookingStatusId === 'bookingStatus_completed' || (!isAdmin && !isDriver)
-                    ) {
-                      <span
-                        class="badge status-badge-large"
-                        [ngClass]="getStatusBadgeClass(booking.bookingStatus)"
-                      >
-                        {{ booking.bookingStatus || '-' }}
-                      </span>
-                    } @else {
-                      <div ngbDropdown placement="bottom-start" container="body" class="d-inline-block">
-                        <button class="btn p-0 border-0 bg-transparent" ngbDropdownToggle>
-                          <span
-                            class="badge status-badge-large status-clickable"
-                            [ngClass]="getStatusBadgeClass(booking.bookingStatus)"
-                          >
-                            {{ booking.bookingStatus || '-' }} <span class="status-arrow">▼</span>
-                          </span>
-                        </button>
-                        <div ngbDropdownMenu>
-                          @if (booking.bookingStatusId === 'bookingStatus_created') {
-                            <button
-                              ngbDropdownItem
-                              (click)="onStatusChange(booking, 'bookingStatus_parked')"
+              @for (column of visibleColumns; track column.id) {
+                @switch (column.id) {
+                  @case ('status') {
+                    <td>
+                      <div class="status-cell">
+                        <div class="status-left">
+                          @if (
+                            booking.bookingStatusId === 'bookingStatus_completed' || (!isAdmin && !isDriver)
+                          ) {
+                            <span
+                              class="badge status-badge-large"
+                              [ngClass]="getStatusBadgeClass(booking.bookingStatus)"
                             >
-                              <span class="badge bg-info me-2">Parked</span> Mark as Parked
-                            </button>
+                              {{ booking.bookingStatus || '-' }}
+                            </span>
+                          } @else {
+                            <div ngbDropdown placement="bottom-start" container="body" class="d-inline-block">
+                              <button class="btn p-0 border-0 bg-transparent" ngbDropdownToggle>
+                                <span
+                                  class="badge status-badge-large status-clickable"
+                                  [ngClass]="getStatusBadgeClass(booking.bookingStatus)"
+                                >
+                                  {{ booking.bookingStatus || '-' }} <span class="status-arrow">▼</span>
+                                </span>
+                              </button>
+                              <div ngbDropdownMenu>
+                                @if (booking.bookingStatusId === 'bookingStatus_created') {
+                                  <button
+                                    ngbDropdownItem
+                                    (click)="onStatusChange(booking, 'bookingStatus_parked')"
+                                  >
+                                    <span class="badge bg-info me-2">Parked</span> Mark as Parked
+                                  </button>
+                                }
+                                @if (booking.bookingStatusId === 'bookingStatus_parked') {
+                                  <button
+                                    ngbDropdownItem
+                                    (click)="onStatusChange(booking, 'bookingStatus_completed')"
+                                  >
+                                    <span class="badge bg-success me-2">Completed</span> Mark as Completed
+                                  </button>
+                                  <button ngbDropdownItem (click)="onRevertToCreated(booking)">
+                                    <span class="badge bg-warning text-dark me-2">Created</span> Revert to
+                                    Created
+                                  </button>
+                                }
+                              </div>
+                            </div>
                           }
-                          @if (booking.bookingStatusId === 'bookingStatus_parked') {
-                            <button
-                              ngbDropdownItem
-                              (click)="onStatusChange(booking, 'bookingStatus_completed')"
-                            >
-                              <span class="badge bg-success me-2">Completed</span> Mark as Completed
-                            </button>
-                            <button ngbDropdownItem (click)="onRevertToCreated(booking)">
-                              <span class="badge bg-warning text-dark me-2">Created</span> Revert to
-                              Created
-                            </button>
+                          @if (booking.bookingReference) {
+                            <div class="booking-reference">Ref: {{ booking.bookingReference }}</div>
+                          }
+                          @if (
+                            (isAdmin || isDriver) &&
+                            booking.bookingStatusId === 'bookingStatus_parked' &&
+                            booking.parkPlace
+                          ) {
+                            <div class="park-place-info">{{ booking.parkPlace }}</div>
                           }
                         </div>
+                        @if ((isAdmin || isDriver) && canHaveImages(booking)) {
+                          <button class="btn-photo-icon" (click)="openCarouselForBooking(booking.id, $event)" title="View vehicle photos">
+                            @if (booking.thumbnailUrl) {
+                              <img class="booking-thumbnail" [src]="booking.thumbnailUrl" alt="Vehicle photo" />
+                            } @else {
+                              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                <polyline points="21 15 16 10 5 21"></polyline>
+                              </svg>
+                            }
+                          </button>
+                        }
+                        @if ((isAdmin || isDriver) && booking.parkingComments) {
+                          <button class="btn-note-icon ms-1" (click)="showParkingNote(booking, $event)" title="View parking note">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                              <polyline points="14 2 14 8 20 8"></polyline>
+                              <line x1="16" y1="13" x2="8" y2="13"></line>
+                              <line x1="16" y1="17" x2="8" y2="17"></line>
+                              <polyline points="10 9 9 9 8 9"></polyline>
+                            </svg>
+                          </button>
+                        }
                       </div>
-                    }
-                    @if (booking.bookingReference) {
-                      <div class="booking-reference">Ref: {{ booking.bookingReference }}</div>
-                    }
-                    @if (
-                      (isAdmin || isDriver) &&
-                      booking.bookingStatusId === 'bookingStatus_parked' &&
-                      booking.parkPlace
-                    ) {
-                      <div class="park-place-info">{{ booking.parkPlace }}</div>
-                    }
-                  </div>
-                  @if ((isAdmin || isDriver) && canHaveImages(booking)) {
-                    <button class="btn-photo-icon" (click)="openCarouselForBooking(booking.id, $event)" title="View vehicle photos">
-                      @if (booking.thumbnailUrl) {
-                        <img class="booking-thumbnail" [src]="booking.thumbnailUrl" alt="Vehicle photo" />
+                    </td>
+                  }
+                  @case ('name') {
+                    <td>
+                      <div class="name-cell">
+                        <div class="avatar">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                          </svg>
+                        </div>
+                        <span class="customer-name">{{ booking.name }} {{ booking.surname }} (@if (getTelHref(booking); as telHref) {<a [href]="telHref" class="tel-link" (click)="$event.stopPropagation()">{{ booking.mobile }}</a>} @else {{{ booking.mobile }}})</span>
+                      </div>
+                    </td>
+                  }
+                  @case ('plateNo') {
+                    <td>
+                      <span class="plate-badge">{{ booking.plateNo || 'N/A' }}</span>
+                    </td>
+                  }
+                  @case ('vehicle') {
+                    <td>{{ formatVehicle(booking) }}</td>
+                  }
+                  @case ('carColor') {
+                    <td>{{ booking.carColor }}</td>
+                  }
+                  @case ('checkIn') {
+                    <td>{{ formatCheckIn(booking) }}</td>
+                  }
+                  @case ('checkInBy') {
+                    <td>
+                      {{
+                        booking.checkInBy || '-'
+                      }}
+                    </td>
+                  }
+                  @case ('dropOff') {
+                    <td>{{ formatDropOff(booking.dropOffOption) }}</td>
+                  }
+                  @case ('checkOut') {
+                    <td>
+                      @if (booking.actualCheckOut) {
+                        <span class="text-decoration-line-through text-muted me-1">{{
+                          formatArrival(booking)
+                        }}</span>
+                        <span class="text-danger fw-bold">{{ formatNullableDateTime(booking.actualCheckOut) }}</span>
                       } @else {
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                          <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                          <polyline points="21 15 16 10 5 21"></polyline>
-                        </svg>
+                        {{ formatArrival(booking) }}
                       }
-                    </button>
+                      @if (booking.estimated_arrival_time) {
+                        <div>
+                          <div class="badge bg-secondary">
+                            <div>
+                              Estimated Arrival Time:
+                            </div>
+                            <div>
+                              {{ formatNullableDateTime(booking.estimated_arrival_time) }}
+                            </div>
+                          </div>
+                        </div>
+                      }
+                    </td>
                   }
-                  @if ((isAdmin || isDriver) && booking.parkingComments) {
-                    <button class="btn-note-icon ms-1" (click)="showParkingNote(booking, $event)" title="View parking note">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <line x1="16" y1="13" x2="8" y2="13"></line>
-                        <line x1="16" y1="17" x2="8" y2="17"></line>
-                        <polyline points="10 9 9 9 8 9"></polyline>
-                      </svg>
-                    </button>
+                  @case ('checkOutBy') {
+                    <td>
+                      {{
+                        booking.checkOutBy || '-'
+                      }}
+                    </td>
                   }
-                </div>
-              </td>
-              <td>
-                <div class="name-cell">
-                  <div class="avatar">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                      <circle cx="12" cy="7" r="4"></circle>
-                    </svg>
-                  </div>
-                  <span class="customer-name">{{ booking.name }} {{ booking.surname }} (@if (getTelHref(booking); as telHref) {<a [href]="telHref" class="tel-link" (click)="$event.stopPropagation()">{{ booking.mobile }}</a>} @else {{{ booking.mobile }}})</span>
-                </div>
-              </td>
-              <td>
-                <span class="plate-badge">{{ booking.plateNo || 'N/A' }}</span>
-              </td>
-              <td>{{ formatVehicle(booking) }}</td>
-              <td>{{ booking.carColor }}</td>
-              <td>{{ formatCheckIn(booking) }}</td>              
-              @if (isAdmin) {
-                <td>
-                  {{
-                    booking.checkInBy || '-'
-                  }}
-                </td>
+                  @case ('pickUp') {
+                    <td>{{ formatPickUp(booking.pickUpOption) }}</td>
+                  }
+                  @case ('returnFlight') {
+                    <td>{{ booking.returnFlight || '-' }}</td>
+                  }
+                  @case ('parkingType') {
+                    <td>
+                      <span
+                        class="badge"
+                        [ngClass]="booking.parkingType === 'Covered' ? 'bg-primary' : 'bg-secondary'"
+                      >
+                        {{ booking.parkingType }}
+                      </span>
+                    </td>
+                  }
+                  @case ('washService') {
+                    <td>
+                      @if (booking.washService) {
+                        <span class="badge bg-success">Yes</span>
+                      } @else {
+                        -
+                      }
+                    </td>
+                  }
+                  @case ('source') {
+                    <td>
+                      <span class="badge" [ngClass]="booking.userId ? 'bg-info' : 'bg-black'">
+                        {{ booking.userId ? 'Registered User' : 'Guest' }}
+                      </span>
+                    </td>
+                  }
+                  @case ('finalPrice') {
+                    <td [ngbTooltip]="(isAdmin || isDriver) && booking.bookingStatusId !== 'bookingStatus_completed' ? 'Paid: ' + (booking.paidAmount | currency: 'EUR' : 'symbol' : '1.2-2') : ''" placement="top" container="body">
+                      @if (!booking.dateTo) {
+                        <span class="text-muted fst-italic">TBC</span>
+                      } @else if (hasManualDiscount(booking)) {
+                        <span class="text-decoration-line-through text-muted me-1">{{
+                          originalCalculatedPrice(booking) | currency: 'EUR' : 'symbol' : '1.2-2'
+                        }}</span>
+                        <span class="fw-bold">{{
+                          (booking.finalPrice ?? 0) + (booking.extraFee ?? 0)
+                            | currency: 'EUR' : 'symbol' : '1.2-2'
+                        }}</span>
+                        <div class="price-breakdown-note">
+                          @if (booking.extraFee) {
+                            <span class="text-danger">+{{ booking.extraFee | currency: 'EUR' : 'symbol' : '1.2-2' }} extra fee</span>
+                          }
+                          <span class="text-success">-{{ booking.deductedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }} discount</span>
+                        </div>
+                      } @else if (booking.extraFee) {
+                        <span class="text-decoration-line-through text-muted me-1">{{
+                          booking.finalPrice | currency: 'EUR' : 'symbol' : '1.2-2'
+                        }}</span>
+                        <span class="text-danger fw-bold">{{
+                          (booking.finalPrice ?? 0) + booking.extraFee
+                            | currency: 'EUR' : 'symbol' : '1.2-2'
+                        }}</span>
+                      } @else {
+                        {{
+                          booking.finalPrice !== null
+                            ? (booking.finalPrice | currency: 'EUR' : 'symbol' : '1.2-2')
+                            : '-'
+                        }}
+                      }
+                      @if (hasCheckinWaiver(booking)) {
+                        <div class="checkin-waiver-note">
+                          Discount applied at check-in: -{{ booking.waivedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                        </div>
+                      }
+                      @if (booking.paymentStatus && (isAdmin || isDriver) && booking.bookingStatusId !== 'bookingStatus_completed') {
+                        <div class="mt-1">
+                          <span class="badge" [ngClass]="getPaymentBadgeClass(booking.paymentStatus)">
+                            {{ getPaymentBadgeLabel(booking.paymentStatus) }}
+                          </span>
+                        </div>
+                      }
+                    </td>
+                  }
+                }
               }
-              <td>{{ formatDropOff(booking.dropOffOption) }}</td>
-              <td>
-                @if (booking.actualCheckOut) {
-                  <span class="text-decoration-line-through text-muted me-1">{{
-                    formatArrival(booking)
-                  }}</span>
-                  <span class="text-danger fw-bold">{{ formatNullableDateTime(booking.actualCheckOut) }}</span>
-                } @else {
-                  {{ formatArrival(booking) }}
-                }
-                @if (booking.estimated_arrival_time) {
-                  <div>
-                    <div class="badge bg-secondary">
-                      <div>
-                        Estimated Arrival Time:
-                      </div>
-                      <div>
-                        {{ formatNullableDateTime(booking.estimated_arrival_time) }}
-                      </div>
-                    </div>
-                  </div>
-                }
-              </td>
-              @if (isAdmin) {
-                <td>
-                  {{
-                    booking.checkOutBy || '-'
-                  }}
-                </td>
-              }
-              <td>{{ formatPickUp(booking.pickUpOption) }}</td>
-              <td>{{ booking.returnFlight || '-' }}</td>
-              <td>
-                <span
-                  class="badge"
-                  [ngClass]="booking.parkingType === 'Covered' ? 'bg-primary' : 'bg-secondary'"
-                >
-                  {{ booking.parkingType }}
-                </span>
-              </td>
-              <td>
-                <span
-                  class="badge"
-                  [ngClass]="booking.washService ? 'bg-success' : 'bg-light text-dark'"
-                >
-                  {{ booking.washService ? 'Yes' : 'No' }}
-                </span>
-              </td>
-              @if (isAdmin) {
-                <td>
-                  <span class="badge" [ngClass]="booking.userId ? 'bg-info' : 'bg-black'">
-                    {{ booking.userId ? 'Registered User' : 'Guest' }}
-                  </span>
-                </td>
-              }
-              
-              <td [ngbTooltip]="(isAdmin || isDriver) && booking.bookingStatusId !== 'bookingStatus_completed' ? 'Paid: ' + (booking.paidAmount | currency: 'EUR' : 'symbol' : '1.2-2') : ''" placement="top" container="body">
-                @if (!booking.dateTo) {
-                  <span class="text-muted fst-italic">TBC</span>
-                } @else if (hasManualDiscount(booking)) {
-                  <span class="text-decoration-line-through text-muted me-1">{{
-                    originalCalculatedPrice(booking) | currency: 'EUR' : 'symbol' : '1.2-2'
-                  }}</span>
-                  <span class="fw-bold">{{
-                    (booking.finalPrice ?? 0) + (booking.extraFee ?? 0)
-                      | currency: 'EUR' : 'symbol' : '1.2-2'
-                  }}</span>
-                  <div class="price-breakdown-note">
-                    @if (booking.extraFee) {
-                      <span class="text-danger">+{{ booking.extraFee | currency: 'EUR' : 'symbol' : '1.2-2' }} extra fee</span>
-                    }
-                    <span class="text-success">-{{ booking.deductedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }} discount</span>
-                  </div>
-                } @else if (booking.extraFee) {
-                  <span class="text-decoration-line-through text-muted me-1">{{
-                    booking.finalPrice | currency: 'EUR' : 'symbol' : '1.2-2'
-                  }}</span>
-                  <span class="text-danger fw-bold">{{
-                    (booking.finalPrice ?? 0) + booking.extraFee
-                      | currency: 'EUR' : 'symbol' : '1.2-2'
-                  }}</span>
-                } @else {
-                  {{
-                    booking.finalPrice !== null
-                      ? (booking.finalPrice | currency: 'EUR' : 'symbol' : '1.2-2')
-                      : '-'
-                  }}
-                }
-                @if (hasCheckinWaiver(booking)) {
-                  <div class="checkin-waiver-note">
-                    Discount applied at check-in: -{{ booking.waivedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
-                  </div>
-                }
-                @if (booking.paymentStatus && (isAdmin || isDriver) && booking.bookingStatusId !== 'bookingStatus_completed') {
-                  <div class="mt-1">
-                    <span class="badge" [ngClass]="getPaymentBadgeClass(booking.paymentStatus)">
-                      {{ getPaymentBadgeLabel(booking.paymentStatus) }}
-                    </span>
-                  </div>
-                }
-              </td>
             </tr>
           }
         </tbody>

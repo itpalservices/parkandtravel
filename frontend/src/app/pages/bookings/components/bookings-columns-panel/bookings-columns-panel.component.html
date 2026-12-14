@@ -1,0 +1,51 @@
+<div class="columns-panel">
+  <div class="columns-panel-header">
+    <h2>Columns</h2>
+    <button type="button" class="btn-close-panel" (click)="onClose()" aria-label="Close">&times;</button>
+  </div>
+
+  <div class="columns-panel-body">
+
+    <ul class="columns-list">
+      @for (column of columns; track column.id; let i = $index) {
+        <li
+          class="columns-item"
+          draggable="true"
+          [class.is-hidden]="isHidden(column.id)"
+          [class.dragging]="dragIndex === i"
+          [class.drag-over-above]="dragOverIndex === i && dragIndex !== null && dragIndex > i"
+          [class.drag-over-below]="dragOverIndex === i && dragIndex !== null && dragIndex < i"
+          (dragstart)="onDragStart($event, i)"
+          (dragover)="onDragOver($event, i)"
+          (drop)="onDrop($event, i)"
+          (dragend)="onDragEnd()"
+        >
+          <span class="drag-handle" title="Drag to reorder" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="9" cy="6" r="1.6"></circle>
+              <circle cx="15" cy="6" r="1.6"></circle>
+              <circle cx="9" cy="12" r="1.6"></circle>
+              <circle cx="15" cy="12" r="1.6"></circle>
+              <circle cx="9" cy="18" r="1.6"></circle>
+              <circle cx="15" cy="18" r="1.6"></circle>
+            </svg>
+          </span>
+          <label class="columns-item-label">
+            <input
+              type="checkbox"
+              [checked]="!isHidden(column.id)"
+              [disabled]="!canToggle(column.id)"
+              (change)="toggle(column.id)"
+            />
+            <span>{{ column.label }}</span>
+          </label>
+        </li>
+      }
+    </ul>
+  </div>
+
+  <div class="columns-panel-footer">
+    <button type="button" class="btn-done" (click)="onClose()">Done</button>
+    <button type="button" class="btn-reset" (click)="onReset()">Reset to default</button>
+  </div>
+</div>

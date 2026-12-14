@@ -218,6 +218,18 @@ model Car {
   @@map("cars")
 }
 
+/** Per-user UI preferences (e.g. the bookings table column layout), one JSON value per key.
+ *  userId is the Auth0 user id (sub). */
+model UserPreference {
+  userId    String   @map("user_id") @db.VarChar(255)
+  key       String   @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([userId, key])
+  @@map("user_preferences")
+}
+
 /** A global sweep of every closed-shift transaction not yet reported, run by an admin. No
  *  declared/actual reconciliation and no single target employee — a run can cover several
  *  employees' closed shifts at once. Which employees/transactions were included is always

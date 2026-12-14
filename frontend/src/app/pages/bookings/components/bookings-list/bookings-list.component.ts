@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { NgbDropdownModule, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
@@ -26,6 +26,8 @@ import { ImageCarouselComponent } from '../../../../shared/components/image-caro
 import { PRIMARY_COLOR } from '../../../../shared/constants/theme.constants';
 import { escapeHtml } from '../../../../shared/utils/html.util';
 import { makeInputUppercase } from '../../../../shared/directives/uppercase-input.directive';
+import { BookingTableColumn, columnsForRole } from './bookings-table-columns';
+import { BookingsTableLayoutService } from './bookings-table-layout.service';
 
 export type PrintableDocType = 'booking-tag' | 'checkin-receipt' | 'checkin-payment' | 'completion-payment' | 'prepaid-payment';
 
@@ -62,6 +64,17 @@ export class BookingsListComponent {
     return this.sortDirection === 'asc' ? ' ↑' : ' ↓';
   }
 
+  // Configurable columns (desktop table only; the Actions column is fixed and always first).
+  // The layout is changed in the Columns side panel (bookings-columns-panel), opened next to Filters.
+  private readonly tableLayout = inject(BookingsTableLayoutService);
+
+  /** The columns the table draws, in the user's saved order. */
+  get visibleColumns(): BookingTableColumn[] {
+    const layout = this.tableLayout.layout();
+    const hidden = new Set(layout.hidden);
+    return columnsForRole(layout, this.isAdmin).filter((c) => !hidden.has(c.id));
+  }
+
   showCarousel = false;
   carouselImages: BookingImageInfo[] = [];
   carouselStartIndex = 0;
@@ -73,7 +86,9 @@ export class BookingsListComponent {
     private shiftService: ShiftService,
     private settingsService: SettingsService,
     private zebraPrintService: ZebraPrintService,
-  ) {}
+  ) {
+    this.tableLayout.ensureLoaded();
+  }
 
   async reprintCheckinPayment(bookingId: string): Promise<void> {
     await this.zebraPrintService.printCheckinPaymentReceipt(bookingId);

@@ -14,6 +14,7 @@ import uploadRoutes from "./routes/upload.routes";
 import paymentRoutes from "./routes/payment.routes";
 import shiftsRoutes from "./routes/shifts.routes";
 import receiptsRoutes from "./routes/receipts.routes";
+import userPreferencesRoutes from "./routes/user-preferences.routes";
 import { getParkingTypes, getPhoneCodes } from "./services/bookings.service";
 
 dotenv.config();
@@ -59,6 +60,7 @@ app.use("/api/upload", uploadRoutes);
 app.use("/api/payment", paymentRoutes);
 app.use("/api/shifts", shiftsRoutes);
 app.use("/api/receipts", receiptsRoutes);
+app.use("/api/preferences", userPreferencesRoutes);
 
 if (process.env.NODE_ENV !== "production") {
   const frontendProxy = createProxyMiddleware({

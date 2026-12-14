@@ -6,6 +6,7 @@ import { BookingsService } from '../../../../core/services/bookings.service';
 import { Booking, BookingSortDirection, BookingSortField, BookingsFilterState } from '../../../../shared/models/booking.model';
 import { BookingsListComponent } from '../bookings-list/bookings-list.component';
 import { BookingsFilterPanelComponent } from '../bookings-filter-panel/bookings-filter-panel.component';
+import { BookingsColumnsPanelComponent } from '../bookings-columns-panel/bookings-columns-panel.component';
 import { RoleService, UserRoleInfo } from '../../../../core/services/role.service';
 import { take } from 'rxjs';
 import { AuthService } from '@auth0/auth0-angular';
@@ -203,6 +204,15 @@ export class BookingsPageComponent implements OnInit {
 
     instance.apply.subscribe((newState: BookingsFilterState) => this.onFiltersApplied(newState));
     instance.reset.subscribe(() => this.onFiltersReset());
+  }
+
+  /** Desktop only: show/hide and reorder the bookings table columns (saved per user). */
+  openColumnsPanel(): void {
+    const ref = this.offcanvasService.open(BookingsColumnsPanelComponent, {
+      position: 'end',
+      panelClass: 'bookings-filter-offcanvas',
+    });
+    (ref.componentInstance as BookingsColumnsPanelComponent).isAdmin = this.isAdmin;
   }
 
   private onFiltersApplied(newState: BookingsFilterState): void {
