@@ -101,7 +101,11 @@ export class BookingsPageComponent implements OnInit {
 
   private createDefaultFilterState(): BookingsFilterState {
     const today = this.getTodayDateString();
-    return createDefaultBookingsFilterState(today, today, 'today');
+    // Active bookings only by default (Completed hidden); the user can change it in Filters.
+    return {
+      ...createDefaultBookingsFilterState(today, today, 'today'),
+      status: ['bookingStatus_created', 'bookingStatus_parked'],
+    };
   }
 
   loadBookings(): void {
@@ -152,7 +156,7 @@ export class BookingsPageComponent implements OnInit {
   private syncFiltersToUrl(): void {
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: filterStateToQueryParams(this.filterState),
+      queryParams: filterStateToQueryParams(this.filterState, this.createDefaultFilterState()),
       replaceUrl: true,
     });
   }

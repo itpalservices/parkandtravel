@@ -211,12 +211,20 @@ const STATUS_URL_MAP_INVERSE: Record<string, string> = Object.fromEntries(
   Object.entries(STATUS_URL_MAP).map(([id, short]) => [short, id]),
 );
 
-export function filterStateToQueryParams(state: BookingsFilterState): Record<string, string> {
+/** URL value for "no status selected" when the page's default is a status subset (so the default isn't reapplied on reload). */
+const ALL_STATUSES_URL_VALUE = 'all';
+
+/**
+ * `defaults` is the page's default state: when it preselects statuses and the user cleared them,
+ * the URL gets `status=all` so a reload keeps "all statuses" instead of going back to the default.
+ */
+export function filterStateToQueryParams(state: BookingsFilterState, defaults?: BookingsFilterState): Record<string, string> {
   const params: Record<string, string> = {};
   if (state.dateFrom) params['from'] = state.dateFrom;
   if (state.dateTo) params['to'] = state.dateTo;
   if (state.datePreset) params['preset'] = state.datePreset;
   if (state.status.length) params['status'] = state.status.map((s) => STATUS_URL_MAP[s] ?? s).join(',');
+  else if (defaults?.status.length) params['status'] = ALL_STATUSES_URL_VALUE;
   if (state.parkingType.length) params['parkingType'] = state.parkingType.map((p) => PARKING_TYPE_URL_MAP[p] ?? p).join(',');
   if (state.washService.length) params['wash'] = state.washService.join(',');
   if (state.dropOff.length) params['dropOff'] = state.dropOff.join(',');
@@ -266,7 +274,13 @@ export function filterStateFromQueryParams(
     dateFrom: get('from') ?? fallback.dateFrom,
     dateTo: get('to') ?? fallback.dateTo,
     datePreset: get('preset') ?? fallback.datePreset,
-    status: getList('status', STATUS_URL_MAP_INVERSE),
+    // No status param → the page's default; `status=all` → no status filter.
+    status:
+      get('status') === null
+        ? [...fallback.status]
+        : get('status') === ALL_STATUSES_URL_VALUE
+          ? []
+          : getList('status', STATUS_URL_MAP_INVERSE),
     parkingType: getList('parkingType', PARKING_TYPE_URL_MAP_INVERSE),
     washService: getList('wash'),
     dropOff: getList('dropOff'),
