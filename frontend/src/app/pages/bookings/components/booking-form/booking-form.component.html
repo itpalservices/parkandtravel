@@ -452,6 +452,7 @@
                 [class.is-invalid]="hasError('dropOffOption')"
                 formControlName="dropOffOption"
               >
+                <option [ngValue]="null" disabled>Select an option</option>
                 <option value="self_drive">Customer will drive to the parking</option>
                 <option value="airport_pickup">Pick up car at the airport</option>
               </select>

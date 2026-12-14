@@ -233,7 +233,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       flightNumber: [''],
       checkInDate: [defaultCheckIn, Validators.required],
       checkInTime: ['00:00', Validators.required],
-      dropOffOption: ['self_drive', Validators.required],
+      dropOffOption: [null as string | null, Validators.required],
       checkOutDate: [defaultCheckOut],
       checkOutTime: ['00:00'],
       parkingType: ['', Validators.required],

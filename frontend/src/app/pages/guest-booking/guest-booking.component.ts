@@ -108,7 +108,7 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       flightNumber: [''],
       checkInDate: [defaultCheckIn, Validators.required],
       checkInTime: ['00:00', Validators.required],
-      dropOffOption: ['self_drive', Validators.required],
+      dropOffOption: [null as string | null, Validators.required],
       checkOutDate: [defaultCheckOut],
       checkOutTime: ['00:00'],
       parkingType: ['', Validators.required],
@@ -574,7 +574,7 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       checkOutDate: dayAfterTomorrow,
       checkInTime: '00:00',
       checkOutTime: '00:00',
-      dropOffOption: 'self_drive',
+      dropOffOption: null,
     });
     this.applyReturnDetailsValidators();
     this.washServiceEnabled = false;
