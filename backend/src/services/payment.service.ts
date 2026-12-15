@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma';
 import { normalizePlate } from '../lib/plate';
+import { getVehicleNames, resolveLegacyVehicleText, validateVehicleIds, VehicleIds } from './vehicles.service';
 import {
   createWalleeTransaction,
   buildPaymentPageUrl,
@@ -59,9 +60,14 @@ interface GuestFormData {
   phone: string;
   phoneCodeId?: string | null;
   licensePlate: string;
-  vehicleBrand: string;
-  vehicleModel?: string;
-  vehicleColor?: string;
+  /** Vehicle list ids. Pending rows saved before the vehicle lists existed have the old text
+   *  fields (vehicleBrand / vehicleModel / vehicleColor) instead: see vehicleIdsFromForm. */
+  vehicleBrandId?: string | null;
+  vehicleModelId?: string | null;
+  vehicleColorId?: string | null;
+  vehicleBrand?: string | null;
+  vehicleModel?: string | null;
+  vehicleColor?: string | null;
   flightNumber?: string | null;
   checkInDate: string;
   checkInTime: string;
@@ -78,7 +84,12 @@ interface AuthPendingFormData {
   phone: string;
   phoneCodeId?: string | null;
   licensePlate: string;
-  vehicleBrand: string;
+  /** Vehicle list ids. Pending rows saved before the vehicle lists existed have the old text
+   *  fields (vehicleBrand / vehicleModel / vehicleColor) instead: see vehicleIdsFromForm. */
+  vehicleBrandId?: string | null;
+  vehicleModelId?: string | null;
+  vehicleColorId?: string | null;
+  vehicleBrand?: string | null;
   vehicleModel?: string | null;
   vehicleColor?: string | null;
   flightNumber?: string | null;
@@ -92,6 +103,45 @@ interface AuthPendingFormData {
   userId?: string | null;
   finalPrice: number;
   discountPercentage?: number | null;
+}
+
+type VehicleFormFields = Pick<
+  GuestFormData,
+  'vehicleBrandId' | 'vehicleModelId' | 'vehicleColorId' | 'vehicleBrand' | 'vehicleModel' | 'vehicleColor'
+>;
+
+function hasVehicleIdFields(formData: VehicleFormFields): boolean {
+  return formData.vehicleBrandId !== undefined || formData.vehicleModelId !== undefined || formData.vehicleColorId !== undefined;
+}
+
+/**
+ * Vehicle ids to store for a paid pending booking. The ids were validated when the payment started;
+ * if a list entry has disappeared since, it is dropped rather than failing a booking that is already
+ * paid. Old pending rows with text values are matched by exact name.
+ */
+async function vehicleIdsFromForm(formData: VehicleFormFields): Promise<VehicleIds> {
+  if (hasVehicleIdFields(formData)) {
+    try {
+      return await validateVehicleIds({
+        brandId: formData.vehicleBrandId,
+        modelId: formData.vehicleModelId,
+        colorId: formData.vehicleColorId,
+      });
+    } catch (err) {
+      console.error('Pending booking has invalid vehicle ids; storing the booking without them:', err);
+      return { carBrandId: null, carModelId: null, carColorId: null };
+    }
+  }
+  return resolveLegacyVehicleText(formData.vehicleBrand, formData.vehicleModel, formData.vehicleColor);
+}
+
+/** Checks the vehicle ids before the customer is sent to pay (throws VehicleValidationError). */
+async function validateFormVehicle(formData: VehicleFormFields): Promise<VehicleIds> {
+  return validateVehicleIds({
+    brandId: formData.vehicleBrandId,
+    modelId: formData.vehicleModelId,
+    colorId: formData.vehicleColorId,
+  });
 }
 
 /** Guest forms send bare dates ("2026-11-27"); pin them to midday UTC like every other booking. */
@@ -208,6 +258,7 @@ async function createBookingFromPending(
   }
 
   const { name, surname } = parseName(formData.fullName);
+  const vehicle = await vehicleIdsFromForm(formData);
   const checkInDate = new Date(formData.checkInDate);
   const checkOutDate = formData.checkOutDate ? new Date(formData.checkOutDate) : null;
   const checkInTime = formData.checkInTime ? parseTimeToDate(formData.checkInTime) : null;
@@ -228,9 +279,7 @@ async function createBookingFromPending(
       mobile: formData.phone,
       phoneCodeId: formData.phoneCodeId || null,
       plateNo: normalizePlate(formData.licensePlate),
-      carBrand: formData.vehicleBrand || null,
-      carModel: formData.vehicleModel || null,
-      carColor: formData.vehicleColor || null,
+      ...vehicle,
       returnFlight: formData.flightNumber || null,
       dateFrom: checkInDate,
       timeFrom: checkInTime,
@@ -310,6 +359,7 @@ async function createBookingFromPending(
 
   if (formData.email) {
     const emailDescription = await getEmailDescription();
+    const vehicleNames = await getVehicleNames(vehicle);
     sendBookingConfirmationEmail({
       email: formData.email,
       fullName: formData.fullName,
@@ -318,9 +368,9 @@ async function createBookingFromPending(
       checkOutDate: formData.checkOutDate || undefined,
       checkOutTime: formData.checkOutTime || undefined,
       licensePlate: formData.licensePlate,
-      vehicleBrand: formData.vehicleBrand,
-      vehicleModel: formData.vehicleModel || undefined,
-      vehicleColor: formData.vehicleColor || undefined,
+      vehicleBrand: vehicleNames.brand ?? undefined,
+      vehicleModel: vehicleNames.model ?? undefined,
+      vehicleColor: vehicleNames.color ?? undefined,
       parkingType: parkingType?.name || formData.parkingTypeId,
       washService: formData.washService || false,
       flightNumber: formData.flightNumber || undefined,
@@ -349,6 +399,7 @@ async function createBookingFromAuthPending(
   }
 
   const { name, surname } = parseName(formData.fullName);
+  const vehicle = await vehicleIdsFromForm(formData);
   const checkInDate = new Date(formData.checkInDate + 'T12:00:00Z');
   const checkOutDate = formData.checkOutDate ? new Date(formData.checkOutDate + 'T12:00:00Z') : null;
   const checkInTime = formData.checkInTime ? parseTimeToDate(formData.checkInTime) : null;
@@ -364,9 +415,7 @@ async function createBookingFromAuthPending(
       mobile: formData.phone,
       phoneCodeId: formData.phoneCodeId || null,
       plateNo: normalizePlate(formData.licensePlate),
-      carBrand: formData.vehicleBrand || null,
-      carModel: formData.vehicleModel || null,
-      carColor: formData.vehicleColor || null,
+      ...vehicle,
       returnFlight: formData.flightNumber || null,
       dateFrom: checkInDate,
       timeFrom: checkInTime,
@@ -445,6 +494,7 @@ async function createBookingFromAuthPending(
 
   if (formData.email) {
     const emailDescription = await getEmailDescription();
+    const vehicleNames = await getVehicleNames(vehicle);
     sendBookingConfirmationEmail({
       email: formData.email,
       fullName: formData.fullName,
@@ -453,9 +503,9 @@ async function createBookingFromAuthPending(
       checkOutDate: formData.checkOutDate || undefined,
       checkOutTime: formData.checkOutTime || undefined,
       licensePlate: formData.licensePlate,
-      vehicleBrand: formData.vehicleBrand,
-      vehicleModel: formData.vehicleModel || undefined,
-      vehicleColor: formData.vehicleColor || undefined,
+      vehicleBrand: vehicleNames.brand ?? undefined,
+      vehicleModel: vehicleNames.model ?? undefined,
+      vehicleColor: vehicleNames.color ?? undefined,
       parkingType: parkingType?.name || formData.parkingTypeId,
       washService: formData.washService || false,
       flightNumber: formData.flightNumber || undefined,
@@ -478,6 +528,7 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
   if (checkOutOrderError) throw new Error(checkOutOrderError);
 
   const priceSettings = await getPriceSettings();
+  const vehicle = await validateFormVehicle(formData);
   const finalPrice = calculateFinalPrice(formData, priceSettings);
 
   if (finalPrice === null) {
@@ -505,7 +556,7 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
     successUrl: `${domain}/payment/success?ref=${merchantReference}`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}`,
     plateNo: normalizePlate(formData.licensePlate) ?? undefined,
-    carBrand: formData.vehicleBrand || undefined,
+    carBrand: (await getVehicleNames(vehicle)).brand ?? undefined,
   });
 
   await prisma.pendingBooking.update({
@@ -524,6 +575,7 @@ export async function initiatePaymentForAuthPending(formData: AuthPendingFormDat
   // Price on the server (the caller has already set discountPercentage from the user's profile)
   // instead of charging whatever amount the browser sent.
   const priceSettings = await getPriceSettings();
+  const vehicle = await validateFormVehicle(formData);
   const subtotal = calculateFinalPrice(formData, priceSettings);
   const finalPrice = subtotal !== null ? applyDiscountPercentage(subtotal, formData.discountPercentage) : null;
   if (!finalPrice || finalPrice <= 0) {
@@ -557,7 +609,7 @@ export async function initiatePaymentForAuthPending(formData: AuthPendingFormDat
     successUrl: `${domain}/payment/success?ref=${merchantReference}&source=auth_pending`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}&source=auth_pending`,
     plateNo: normalizePlate(formData.licensePlate) ?? undefined,
-    carBrand: formData.vehicleBrand || undefined,
+    carBrand: (await getVehicleNames(vehicle)).brand ?? undefined,
   });
 
   await prisma.pendingBooking.update({
@@ -594,7 +646,7 @@ export async function initiatePaymentForBooking(bookingId: string, source?: stri
     successUrl: `${domain}/payment/success?ref=${merchantReference}${source ? `&source=${source}` : ''}`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}${source ? `&source=${source}` : ''}`,
     plateNo: booking.plateNo || undefined,
-    carBrand: booking.carBrand || undefined,
+    carBrand: (await getVehicleNames(booking)).brand ?? undefined,
   });
 
   await prisma.booking.update({
@@ -629,7 +681,9 @@ export async function initiatePaymentForPendingUpdate(pendingId: string, amount:
     successUrl: `${domain}/payment/success?ref=${merchantReference}&source=auth_update`,
     failedUrl: `${domain}/payment/failed?ref=${merchantReference}&source=auth_update`,
     plateNo: normalizePlate(formData.licensePlate) ?? booking.plateNo ?? undefined,
-    carBrand: formData.vehicleBrand || booking.carBrand || undefined,
+    carBrand:
+      (await getVehicleNames(formData.vehicleBrandId !== undefined ? { carBrandId: formData.vehicleBrandId } : booking)).brand ??
+      undefined,
   });
 
   await prisma.pendingBooking.update({
@@ -663,9 +717,17 @@ async function applyPendingBookingUpdate(pending: { id: string; formData: any },
   if (formData.phone !== undefined) updateData.mobile = formData.phone;
   if (formData.phoneCodeId !== undefined) updateData.phoneCodeId = formData.phoneCodeId;
   if (formData.licensePlate !== undefined) updateData.plateNo = normalizePlate(formData.licensePlate);
-  if (formData.vehicleBrand !== undefined) updateData.carBrand = formData.vehicleBrand;
-  if (formData.vehicleModel !== undefined) updateData.carModel = formData.vehicleModel;
-  if (formData.vehicleColor !== undefined) updateData.carColor = formData.vehicleColor;
+  if (hasVehicleIdFields(formData)) {
+    const merged = {
+      vehicleBrandId: formData.vehicleBrandId !== undefined ? formData.vehicleBrandId : oldBooking?.carBrandId ?? null,
+      vehicleModelId: formData.vehicleModelId !== undefined ? formData.vehicleModelId : oldBooking?.carModelId ?? null,
+      vehicleColorId: formData.vehicleColorId !== undefined ? formData.vehicleColorId : oldBooking?.carColorId ?? null,
+    };
+    Object.assign(updateData, await vehicleIdsFromForm(merged));
+  } else if (formData.vehicleBrand !== undefined || formData.vehicleModel !== undefined || formData.vehicleColor !== undefined) {
+    // Staged before the vehicle lists existed (text values).
+    Object.assign(updateData, await vehicleIdsFromForm(formData));
+  }
   if (formData.flightNumber !== undefined) updateData.returnFlight = formData.flightNumber;
   const resolvedDropOffOption = formData.dropOffOption !== undefined
     ? formData.dropOffOption
@@ -884,6 +946,7 @@ async function sendPaidConfirmationEmailForBooking(bookingId: string, receiptPdf
     : undefined;
 
   if (!booking.email) return;
+  const vehicleNames = await getVehicleNames(booking);
   sendBookingConfirmationEmail({
     email: booking.email,
     fullName: `${booking.name} ${booking.surname}`.trim(),
@@ -892,9 +955,9 @@ async function sendPaidConfirmationEmailForBooking(bookingId: string, receiptPdf
     checkOutDate,
     checkOutTime,
     licensePlate: booking.plateNo || '',
-    vehicleBrand: booking.carBrand || '',
-    vehicleModel: booking.carModel || undefined,
-    vehicleColor: booking.carColor || undefined,
+    vehicleBrand: vehicleNames.brand ?? undefined,
+    vehicleModel: vehicleNames.model ?? undefined,
+    vehicleColor: vehicleNames.color ?? undefined,
     parkingType: parkingType?.name || booking.parkingTypeId || '',
     washService: booking.washService || false,
     flightNumber: booking.returnFlight || undefined,

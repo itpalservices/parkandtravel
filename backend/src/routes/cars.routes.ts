@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { checkJwt, getUserRole } from "../middleware/auth.middleware";
+import { validateVehicleIds, VehicleValidationError } from "../services/vehicles.service";
 import { getCarsByUserId, getCarById, createCar, updateCar, deleteCar } from "../services/cars.service";
 
 const router = Router();
@@ -86,16 +87,24 @@ router.post("/", checkJwt, async (req: Request, res: Response) => {
       return;
     }
 
-    const { carBrand, carModel, carColor, plateNo } = req.body;
+    const { carBrandId, carModelId, carColorId, plateNo } = req.body;
 
-    if (!carBrand || !carModel || !carColor || !plateNo) {
+    if (!carBrandId || !carModelId || !carColorId || !plateNo) {
       res.status(400).json({ error: "All fields are required" });
       return;
     }
+    const vehicle = await validateVehicleIds(
+      { brandId: carBrandId, modelId: carModelId, colorId: carColorId },
+      { brand: true, model: true, color: true },
+    );
 
-    const car = await createCar(targetUserId, carBrand, carModel, carColor, plateNo);
+    const car = await createCar(targetUserId, vehicle, plateNo);
     res.status(201).json({ success: true, data: car });
   } catch (error: any) {
+    if (error instanceof VehicleValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     console.error("Error creating car:", error.message);
     res.status(500).json({ error: "Failed to create car" });
   }
@@ -118,14 +127,18 @@ router.put("/:id", checkJwt, async (req: Request, res: Response) => {
       return;
     }
 
-    const { carBrand, carModel, carColor, plateNo } = req.body;
+    const { carBrandId, carModelId, carColorId, plateNo } = req.body;
 
-    if (!carBrand || !carModel || !carColor || !plateNo) {
+    if (!carBrandId || !carModelId || !carColorId || !plateNo) {
       res.status(400).json({ error: "All fields are required" });
       return;
     }
+    const vehicle = await validateVehicleIds(
+      { brandId: carBrandId, modelId: carModelId, colorId: carColorId },
+      { brand: true, model: true, color: true },
+    );
 
-    const car = await updateCar(id, userId, carBrand, carModel, carColor, plateNo);
+    const car = await updateCar(id, userId, vehicle, plateNo);
     if (!car) {
       res.status(404).json({ error: "Car not found" });
       return;
@@ -133,6 +146,10 @@ router.put("/:id", checkJwt, async (req: Request, res: Response) => {
 
     res.json({ success: true, data: car });
   } catch (error: any) {
+    if (error instanceof VehicleValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     console.error("Error updating car:", error.message);
     res.status(500).json({ error: "Failed to update car" });
   }

@@ -8,7 +8,7 @@ interface BookingEmailData {
   checkOutDate?: string;
   checkOutTime?: string;
   licensePlate: string;
-  vehicleBrand: string;
+  vehicleBrand?: string;
   vehicleModel?: string;
   vehicleColor?: string;
   parkingType: string;

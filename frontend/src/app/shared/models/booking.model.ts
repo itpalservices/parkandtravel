@@ -11,6 +11,10 @@ export interface Booking {
   carBrand: string | null;
   carModel: string | null;
   carColor: string | null;
+  /** Vehicle list ids (the names above come from these). */
+  carBrandId?: string | null;
+  carModelId?: string | null;
+  carColorId?: string | null;
   dateFrom: string;
   dateTo: string;
   timeFrom: string | null;
@@ -123,6 +127,10 @@ export interface BookingDetails {
   carBrand: string | null;
   carModel: string | null;
   carColor: string | null;
+  /** Vehicle list ids (the names above come from these). */
+  carBrandId?: string | null;
+  carModelId?: string | null;
+  carColorId?: string | null;
   parkingType: string | null;
   parkingTypeId: string | null;
   washService: boolean;
@@ -201,4 +209,15 @@ export interface BookingsFilterState {
   returnFlight: string;
   sortField: BookingSortField | null;
   sortDirection: BookingSortDirection;
+}
+/** Extra fields sent with PATCH /bookings/:id/status when parking (ids from the vehicle lists). */
+export interface ParkExtraFields {
+  keepKeys?: boolean;
+  mileageKm?: number;
+  parkingComments?: string;
+  plateNo?: string;
+  carBrandId?: string | null;
+  carModelId?: string | null;
+  carColorId?: string | null;
+  adults?: number;
 }

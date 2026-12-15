@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma";
+import { vehicleColumnsSql, vehicleJoinsSql } from "./vehicles.service";
 import {
   getDayEndMinutes,
   buildSingleDateCondition,
@@ -143,8 +144,9 @@ export async function getDailyInOutReport(
            b."dropOffOption", b."pickUpOption",
            b.mobile, pc."phoneCode",
            b."parkPlace", b."finalPrice", b."extraFee", b.adults,
-           b."carBrand", b."carModel", b."keepKeys"
+           b_vb.name AS "carBrand", b_vm.name AS "carModel", b."keepKeys"
     FROM bookings b
+    ${vehicleJoinsSql("b")}
     LEFT JOIN booking_statuses bs ON b."bookingStatusId" = bs.id
     LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
     WHERE b.deleteflag = 0 
@@ -226,8 +228,9 @@ export async function getWashServiceReport(
   const checkOutCondition = buildDateToCondition(dateFrom, dateTo, dayEndMinutes, "b");
 
   const bookings = await prisma.$queryRawUnsafe<WashServiceRow[]>(`
-    SELECT b.id, b.name, b.surname, b."plateNo", b."carBrand", b."carModel", b."carColor", b."pickUpOption", b."dateTo", b."timeTo", b."parkPlace"
+    SELECT b.id, b.name, b.surname, b."plateNo", ${vehicleColumnsSql("b")}, b."pickUpOption", b."dateTo", b."timeTo", b."parkPlace"
     FROM bookings b
+    ${vehicleJoinsSql("b")}
     WHERE b.deleteflag = 0
       AND ${checkOutCondition}
       AND b."washService" = true
@@ -253,12 +256,13 @@ export async function getWashServiceReport(
 
 export async function getPendingBookingsReport(): Promise<PendingBookingsReportItem[]> {  
   const bookings = await prisma.$queryRawUnsafe<PendingBookingRow[]>(`
-    SELECT id, name, surname, mobile, "plateNo", "carBrand", "carModel", "carColor", "dateTo", "timeTo"
-    FROM bookings 
-    WHERE deleteflag = 0 
-      AND ("dateTo" IS NULL OR "dateTo" < CURRENT_TIMESTAMP)
-      AND "bookingStatusId" = 'bookingStatus_parked'
-    ORDER BY "timeTo" ASC NULLS LAST, name ASC
+    SELECT b.id, b.name, b.surname, b.mobile, b."plateNo", ${vehicleColumnsSql("b")}, b."dateTo", b."timeTo"
+    FROM bookings b
+    ${vehicleJoinsSql("b")}
+    WHERE b.deleteflag = 0
+      AND (b."dateTo" IS NULL OR b."dateTo" < CURRENT_TIMESTAMP)
+      AND b."bookingStatusId" = 'bookingStatus_parked'
+    ORDER BY b."timeTo" ASC NULLS LAST, b.name ASC
   `);
 
   return bookings.map((b) => {

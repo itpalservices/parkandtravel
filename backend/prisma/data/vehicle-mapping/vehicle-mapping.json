@@ -1,0 +1,2431 @@
+{
+ "_readme": [
+  "Reviewed mapping of the old free-text vehicle values to the vehicle_brands / vehicle_models / vehicle_colors lists.",
+  "Source: vehicle-mapping-draft.xlsx as reviewed by the business on 2026-12-15 (plus 3 agreed fixes: Range Rover rows, Discovery, Prado).",
+  "rawBrand/rawModel/rawColor are NORMALIZED raw values: Greek look-alike capitals -> Latin, uppercase, whitespace collapsed, trimmed.",
+  "brand/model/color = the list value it becomes (null = store nothing).",
+  "Used by src/scripts/generate-vehicle-lookup-migration.ts to write the migration SQL."
+ ],
+ "vehicle": [
+  {
+   "rawBrand": "??",
+   "rawModel": "",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "BMW",
+   "brand": "BMW",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "E200",
+   "brand": "MERCEDES-BENZ",
+   "model": "E200"
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "FORD",
+   "brand": "FORD",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "HONDA",
+   "brand": "HONDA",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "HYUNDAI",
+   "brand": "HYUNDAI",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "KIA",
+   "brand": "KIA",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "MAZDA",
+   "brand": "MAZDA",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "MERCENDES",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "OPEL",
+   "brand": "OPEL",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "RAV4",
+   "brand": "TOYOTA",
+   "model": "RAV4"
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "TMT098",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "TOYOTA",
+   "brand": "TOYOTA",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "VOLVO",
+   "brand": "VOLVO",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "VW",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "??",
+   "rawModel": "YARIS",
+   "brand": "TOYOTA",
+   "model": "YARIS"
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "???",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "BMW",
+   "brand": "BMW",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "COROLLA CROSS",
+   "brand": "TOYOTA",
+   "model": "COROLLA CROSS"
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "E",
+   "brand": "MERCEDES-BENZ",
+   "model": "E-CLASS"
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "FIAT",
+   "brand": "FIAT",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "FORD",
+   "brand": "FORD",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "HONDA",
+   "brand": "HONDA",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "HYUNDAI",
+   "brand": "HYUNDAI",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "JAGUAR",
+   "brand": "JAGUAR",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "KIA",
+   "brand": "KIA",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "MAZDA",
+   "brand": "MAZDA",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "MERCEDES",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "MITSUBISHI",
+   "brand": "MITSUBISHI",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "OPEL",
+   "brand": "OPEL",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "RANGE ROVER",
+   "brand": "RANGE ROVER",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "RENAULT",
+   "brand": "RENAULT",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "SUBARU",
+   "brand": "SUBARU",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "TERRIOS",
+   "brand": "DAIHATSU",
+   "model": "TERIOS"
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "TOYOTA",
+   "brand": "TOYOTA",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "VITO",
+   "brand": "MERCEDES-BENZ",
+   "model": "VITO"
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "VOLVO",
+   "brand": "VOLVO",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "VW",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "???",
+   "rawModel": "YARIS",
+   "brand": "TOYOTA",
+   "model": "YARIS"
+  },
+  {
+   "rawBrand": "ALFA ROMEO",
+   "rawModel": "ALFA ROMEO",
+   "brand": "ALFA ROMEO",
+   "model": null
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "",
+   "brand": "AUDI",
+   "model": null
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "A3",
+   "brand": "AUDI",
+   "model": "A3"
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "A4",
+   "brand": "AUDI",
+   "model": "A4"
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "A5",
+   "brand": "AUDI",
+   "model": "A5"
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "AUDI",
+   "brand": "AUDI",
+   "model": null
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "Q3",
+   "brand": "AUDI",
+   "model": "Q3"
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "Q5",
+   "brand": "AUDI",
+   "model": "Q5"
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "Q7",
+   "brand": "AUDI",
+   "model": "Q7"
+  },
+  {
+   "rawBrand": "AUDI",
+   "rawModel": "Q8",
+   "brand": "AUDI",
+   "model": "Q8"
+  },
+  {
+   "rawBrand": "BAIC",
+   "rawModel": "BAIC",
+   "brand": "BAIC",
+   "model": null
+  },
+  {
+   "rawBrand": "BME",
+   "rawModel": "X2",
+   "brand": "BMW",
+   "model": "X2"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "",
+   "brand": "BMW",
+   "model": null
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "116",
+   "brand": "BMW",
+   "model": "116"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "220",
+   "brand": "BMW",
+   "model": "220"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "318I",
+   "brand": "BMW",
+   "model": "318I"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "320D",
+   "brand": "BMW",
+   "model": "320D"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "330E",
+   "brand": "BMW",
+   "model": "330E"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "418D GRAN COUPE",
+   "brand": "BMW",
+   "model": "418D GRAN COUPE"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "520",
+   "brand": "BMW",
+   "model": "520"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "BMW",
+   "brand": "BMW",
+   "model": null
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "CAPRIO",
+   "brand": "BMW",
+   "model": "CABRIO"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "COUPE",
+   "brand": "BMW",
+   "model": null
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "F40, 118D",
+   "brand": "BMW",
+   "model": "118D"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "SERIE 1",
+   "brand": "BMW",
+   "model": "1 SERIES"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "X1",
+   "brand": "BMW",
+   "model": "X1"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "X2",
+   "brand": "BMW",
+   "model": "X2"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "X3",
+   "brand": "BMW",
+   "model": "X3"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "X5",
+   "brand": "BMW",
+   "model": "X5"
+  },
+  {
+   "rawBrand": "BMW",
+   "rawModel": "X6",
+   "brand": "BMW",
+   "model": "X6"
+  },
+  {
+   "rawBrand": "BYD",
+   "rawModel": "BYD",
+   "brand": "BYD",
+   "model": null
+  },
+  {
+   "rawBrand": "BYD",
+   "rawModel": "SEAL U DMI",
+   "brand": "BYD",
+   "model": "SEAL U DMI"
+  },
+  {
+   "rawBrand": "CHEVROLET",
+   "rawModel": "",
+   "brand": "CHEVROLET",
+   "model": null
+  },
+  {
+   "rawBrand": "CHEVROLET",
+   "rawModel": "CAPTIVA",
+   "brand": "CHEVROLET",
+   "model": "CAPTIVA"
+  },
+  {
+   "rawBrand": "CHEVROLET",
+   "rawModel": "CHEVROLET",
+   "brand": "CHEVROLET",
+   "model": null
+  },
+  {
+   "rawBrand": "CHEVROLET",
+   "rawModel": "DMAX",
+   "brand": "CHEVROLET",
+   "model": "D-MAX"
+  },
+  {
+   "rawBrand": "CHEVROLET",
+   "rawModel": "KAPTIVA",
+   "brand": "CHEVROLET",
+   "model": "CAPTIVA"
+  },
+  {
+   "rawBrand": "CITROEN",
+   "rawModel": "",
+   "brand": "CITROEN",
+   "model": null
+  },
+  {
+   "rawBrand": "CITROEN",
+   "rawModel": "CITROEN",
+   "brand": "CITROEN",
+   "model": null
+  },
+  {
+   "rawBrand": "COUPRA",
+   "rawModel": "",
+   "brand": "CUPRA",
+   "model": null
+  },
+  {
+   "rawBrand": "DACIA",
+   "rawModel": "",
+   "brand": "DACIA",
+   "model": null
+  },
+  {
+   "rawBrand": "DACIA",
+   "rawModel": "DUSTER",
+   "brand": "DACIA",
+   "model": "DUSTER"
+  },
+  {
+   "rawBrand": "DAIHATSU",
+   "rawModel": "TERRIOS",
+   "brand": "DAIHATSU",
+   "model": "TERIOS"
+  },
+  {
+   "rawBrand": "DANCIA",
+   "rawModel": "",
+   "brand": "DACIA",
+   "model": null
+  },
+  {
+   "rawBrand": "DISCOVERY",
+   "rawModel": "11",
+   "brand": "LAND ROVER",
+   "model": "DISCOVERY"
+  },
+  {
+   "rawBrand": "FIAT",
+   "rawModel": "",
+   "brand": "FIAT",
+   "model": null
+  },
+  {
+   "rawBrand": "FIAT",
+   "rawModel": "500 CROSS",
+   "brand": "FIAT",
+   "model": "500 CROSS"
+  },
+  {
+   "rawBrand": "FIAT",
+   "rawModel": "500C",
+   "brand": "FIAT",
+   "model": "500C"
+  },
+  {
+   "rawBrand": "FIAT",
+   "rawModel": "500X",
+   "brand": "FIAT",
+   "model": "500X"
+  },
+  {
+   "rawBrand": "FIAT",
+   "rawModel": "FIAT",
+   "brand": "FIAT",
+   "model": null
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "",
+   "brand": "FORD",
+   "model": null
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "FIESTA",
+   "brand": "FORD",
+   "model": "FIESTA"
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "FOCOUS",
+   "brand": "FORD",
+   "model": "FOCUS"
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "FOCUS",
+   "brand": "FORD",
+   "model": "FOCUS"
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "FORD",
+   "brand": "FORD",
+   "model": null
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "KOUKA",
+   "brand": "FORD",
+   "model": "KUGA"
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "KUCA",
+   "brand": "FORD",
+   "model": "KUGA"
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "PUMA",
+   "brand": "FORD",
+   "model": "PUMA"
+  },
+  {
+   "rawBrand": "FORD",
+   "rawModel": "RANGER",
+   "brand": "FORD",
+   "model": "RANGER"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "",
+   "brand": "HONDA",
+   "model": null
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "ACCORD",
+   "brand": "HONDA",
+   "model": "ACCORD"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "CIVEK",
+   "brand": "HONDA",
+   "model": "CIVIC"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "CIVIC",
+   "brand": "HONDA",
+   "model": "CIVIC"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "CR-V",
+   "brand": "HONDA",
+   "model": "CR-V"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "CV",
+   "brand": "HONDA",
+   "model": null
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "FIT",
+   "brand": "HONDA",
+   "model": "FIT"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "HONDA",
+   "brand": "HONDA",
+   "model": null
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "HR-V",
+   "brand": "HONDA",
+   "model": "HR-V"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "HRV",
+   "brand": "HONDA",
+   "model": "HR-V"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "JAS",
+   "brand": "HONDA",
+   "model": "JAZZ"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "VEZEL",
+   "brand": "HONDA",
+   "model": "VEZEL"
+  },
+  {
+   "rawBrand": "HONDA",
+   "rawModel": "WR V",
+   "brand": "HONDA",
+   "model": "WR-V"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "",
+   "brand": "HYUNDAI",
+   "model": null
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "2",
+   "brand": "HYUNDAI",
+   "model": "2"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "HYUNDAI",
+   "brand": "HYUNDAI",
+   "model": null
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "I10",
+   "brand": "HYUNDAI",
+   "model": "I10"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "I20",
+   "brand": "HYUNDAI",
+   "model": "I20"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "IX35",
+   "brand": "HYUNDAI",
+   "model": "IX35"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "SANTA FE",
+   "brand": "HYUNDAI",
+   "model": "SANTA FE"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "TOUCSON",
+   "brand": "HYUNDAI",
+   "model": "TUCSON"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "TUCSON",
+   "brand": "HYUNDAI",
+   "model": "TUCSON"
+  },
+  {
+   "rawBrand": "HYUNDAI",
+   "rawModel": "TUSCON",
+   "brand": "HYUNDAI",
+   "model": "TUCSON"
+  },
+  {
+   "rawBrand": "ISUZU",
+   "rawModel": "",
+   "brand": "ISUZU",
+   "model": null
+  },
+  {
+   "rawBrand": "ISUZU",
+   "rawModel": "D-MAX",
+   "brand": "ISUZU",
+   "model": "D-MAX"
+  },
+  {
+   "rawBrand": "JAGUAR",
+   "rawModel": "",
+   "brand": "JAGUAR",
+   "model": null
+  },
+  {
+   "rawBrand": "JAGUAR",
+   "rawModel": "JAGUAR",
+   "brand": "JAGUAR",
+   "model": null
+  },
+  {
+   "rawBrand": "JEEP",
+   "rawModel": "",
+   "brand": "JEEP",
+   "model": null
+  },
+  {
+   "rawBrand": "JEEP",
+   "rawModel": "CHEROKEE",
+   "brand": "JEEP",
+   "model": "CHEROKEE"
+  },
+  {
+   "rawBrand": "JEEP",
+   "rawModel": "WRANGLER",
+   "brand": "JEEP",
+   "model": "WRANGLER"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "",
+   "brand": "KIA",
+   "model": null
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "CEED",
+   "brand": "KIA",
+   "model": "CEED"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "EV3",
+   "brand": "KIA",
+   "model": "EV3"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "KIA",
+   "brand": "KIA",
+   "model": null
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "KIA NIRO",
+   "brand": "KIA",
+   "model": "NIRO"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "KIA SPORTAGE",
+   "brand": "KIA",
+   "model": "SPORTAGE"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "NIRO",
+   "brand": "KIA",
+   "model": "NIRO"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "PICANTO",
+   "brand": "KIA",
+   "model": "PICANTO"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "RIO",
+   "brand": "KIA",
+   "model": "RIO"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "SHORTAGE",
+   "brand": "KIA",
+   "model": "SPORTAGE"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "SPORTAGE",
+   "brand": "KIA",
+   "model": "SPORTAGE"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "STONIC",
+   "brand": "KIA",
+   "model": "STONIC"
+  },
+  {
+   "rawBrand": "KIA",
+   "rawModel": "XCEED",
+   "brand": "KIA",
+   "model": "XCEED"
+  },
+  {
+   "rawBrand": "KIA NIRO",
+   "rawModel": "HYBRID",
+   "brand": "KIA",
+   "model": "NIRO"
+  },
+  {
+   "rawBrand": "LAND ROVER",
+   "rawModel": "",
+   "brand": "LAND ROVER",
+   "model": null
+  },
+  {
+   "rawBrand": "LAND ROVER",
+   "rawModel": "DISCOVERY",
+   "brand": "LAND ROVER",
+   "model": "DISCOVERY"
+  },
+  {
+   "rawBrand": "LAND ROVER",
+   "rawModel": "RANGE ROVER",
+   "brand": "RANGE ROVER",
+   "model": null
+  },
+  {
+   "rawBrand": "LEXUS",
+   "rawModel": "",
+   "brand": "LEXUS",
+   "model": null
+  },
+  {
+   "rawBrand": "LEXUS",
+   "rawModel": "LEXUS",
+   "brand": "LEXUS",
+   "model": null
+  },
+  {
+   "rawBrand": "MADA",
+   "rawModel": "DEMIO",
+   "brand": "MAZDA",
+   "model": "DEMIO"
+  },
+  {
+   "rawBrand": "MASDA",
+   "rawModel": "CX-30",
+   "brand": "MAZDA",
+   "model": "CX-30"
+  },
+  {
+   "rawBrand": "MASDA",
+   "rawModel": "CX-5",
+   "brand": "MAZDA",
+   "model": "CX-5"
+  },
+  {
+   "rawBrand": "MASDA",
+   "rawModel": "DEMIO",
+   "brand": "MAZDA",
+   "model": "DEMIO"
+  },
+  {
+   "rawBrand": "MASERATI",
+   "rawModel": "",
+   "brand": "MASERATI",
+   "model": null
+  },
+  {
+   "rawBrand": "MASTA",
+   "rawModel": "DEMIO 2017",
+   "brand": "MAZDA",
+   "model": "DEMIO"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "",
+   "brand": "MAZDA",
+   "model": null
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "2",
+   "brand": "MAZDA",
+   "model": "2"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "3",
+   "brand": "MAZDA",
+   "model": "3"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "CX",
+   "brand": "MAZDA",
+   "model": null
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "CX 30",
+   "brand": "MAZDA",
+   "model": "CX-30"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "CX-3",
+   "brand": "MAZDA",
+   "model": "CX-3"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "CX-30",
+   "brand": "MAZDA",
+   "model": "CX-30"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "CX-5",
+   "brand": "MAZDA",
+   "model": "CX-5"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "CX3",
+   "brand": "MAZDA",
+   "model": "CX-3"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "CX30",
+   "brand": "MAZDA",
+   "model": "CX-30"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "DEMIO",
+   "brand": "MAZDA",
+   "model": "DEMIO"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "MAZDA",
+   "brand": "MAZDA",
+   "model": null
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "MAZDA 2",
+   "brand": "MAZDA",
+   "model": "2"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "MAZDA 3",
+   "brand": "MAZDA",
+   "model": "3"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "MAZDA CX3",
+   "brand": "MAZDA",
+   "model": "CX-3"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "MAZDA DEMIO",
+   "brand": "MAZDA",
+   "model": "DEMIO"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "MX5",
+   "brand": "MAZDA",
+   "model": "MX-5"
+  },
+  {
+   "rawBrand": "MAZDA",
+   "rawModel": "PREMACY",
+   "brand": "MAZDA",
+   "model": "PREMACY"
+  },
+  {
+   "rawBrand": "MAZDA DEMIO",
+   "rawModel": "",
+   "brand": "MAZDA",
+   "model": "DEMIO"
+  },
+  {
+   "rawBrand": "MAZDA2",
+   "rawModel": "SKYACTIVG",
+   "brand": "MAZDA",
+   "model": "2"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "ACLASS",
+   "brand": "MERCEDES-BENZ",
+   "model": "A-CLASS"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "B150",
+   "brand": "MERCEDES-BENZ",
+   "model": "B150"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "BC",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "C180",
+   "brand": "MERCEDES-BENZ",
+   "model": "C180"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "CLA",
+   "brand": "MERCEDES-BENZ",
+   "model": "CLA"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "E",
+   "brand": "MERCEDES-BENZ",
+   "model": "E-CLASS"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "E COUPE",
+   "brand": "MERCEDES-BENZ",
+   "model": "E COUPE"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "E200",
+   "brand": "MERCEDES-BENZ",
+   "model": "E200"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "E220D",
+   "brand": "MERCEDES-BENZ",
+   "model": "E220 D"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "E250",
+   "brand": "MERCEDES-BENZ",
+   "model": "E250"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "G",
+   "brand": "MERCEDES-BENZ",
+   "model": "G-CLASS"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "GLA",
+   "brand": "MERCEDES-BENZ",
+   "model": "GLA"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "GLC",
+   "brand": "MERCEDES-BENZ",
+   "model": "GLC"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "GLE",
+   "brand": "MERCEDES-BENZ",
+   "model": "GLE"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "MERCEDES",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "SCLASS",
+   "brand": "MERCEDES-BENZ",
+   "model": "S-CLASS"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "SLK 200",
+   "brand": "MERCEDES-BENZ",
+   "model": "SLK 200"
+  },
+  {
+   "rawBrand": "MERCEDES",
+   "rawModel": "SS",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCEDES BENZ",
+   "rawModel": "",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCEDES BENZ",
+   "rawModel": "1222",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCEDES BENZ",
+   "rawModel": "E",
+   "brand": "MERCEDES-BENZ",
+   "model": "E-CLASS"
+  },
+  {
+   "rawBrand": "MERCEDES BENZ",
+   "rawModel": "E220 D",
+   "brand": "MERCEDES-BENZ",
+   "model": "E220 D"
+  },
+  {
+   "rawBrand": "MERCEDES BENZ",
+   "rawModel": "E300",
+   "brand": "MERCEDES-BENZ",
+   "model": "E300"
+  },
+  {
+   "rawBrand": "MERCEDES-BENZ",
+   "rawModel": "",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCEDES-BENZ",
+   "rawModel": "C",
+   "brand": "MERCEDES-BENZ",
+   "model": "C-CLASS"
+  },
+  {
+   "rawBrand": "MERCEDES-BENZ",
+   "rawModel": "E",
+   "brand": "MERCEDES-BENZ",
+   "model": "E-CLASS"
+  },
+  {
+   "rawBrand": "MERCENDES",
+   "rawModel": "",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCENDES",
+   "rawModel": "E",
+   "brand": "MERCEDES-BENZ",
+   "model": "E-CLASS"
+  },
+  {
+   "rawBrand": "MERCENDES",
+   "rawModel": "GLE 400",
+   "brand": "MERCEDES-BENZ",
+   "model": "GLE 400"
+  },
+  {
+   "rawBrand": "MERCENDES",
+   "rawModel": "MERCENDES",
+   "brand": "MERCEDES-BENZ",
+   "model": null
+  },
+  {
+   "rawBrand": "MERCENDES",
+   "rawModel": "VITO",
+   "brand": "MERCEDES-BENZ",
+   "model": "VITO"
+  },
+  {
+   "rawBrand": "MG",
+   "rawModel": "",
+   "brand": "MG",
+   "model": null
+  },
+  {
+   "rawBrand": "MINI",
+   "rawModel": "",
+   "brand": "MINI",
+   "model": null
+  },
+  {
+   "rawBrand": "MINI",
+   "rawModel": "CABRIO",
+   "brand": "MINI",
+   "model": "CABRIO"
+  },
+  {
+   "rawBrand": "MINI",
+   "rawModel": "COOPER",
+   "brand": "MINI",
+   "model": "COOPER"
+  },
+  {
+   "rawBrand": "MINI",
+   "rawModel": "COUNTRYMAN",
+   "brand": "MINI",
+   "model": "COUNTRYMAN"
+  },
+  {
+   "rawBrand": "MINI",
+   "rawModel": "IX35",
+   "brand": "MINI",
+   "model": null
+  },
+  {
+   "rawBrand": "MINI",
+   "rawModel": "MINI",
+   "brand": "MINI",
+   "model": null
+  },
+  {
+   "rawBrand": "MITSHUBISHI",
+   "rawModel": "OUTLANDER",
+   "brand": "MITSUBISHI",
+   "model": "OUTLANDER"
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "",
+   "brand": "MITSUBISHI",
+   "model": null
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "COLD",
+   "brand": "MITSUBISHI",
+   "model": "COLT"
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "COLT",
+   "brand": "MITSUBISHI",
+   "model": "COLT"
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "L200",
+   "brand": "MITSUBISHI",
+   "model": "L200"
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "MIRAGE",
+   "brand": "MITSUBISHI",
+   "model": "MIRAGE"
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "MITSUBISHI",
+   "brand": "MITSUBISHI",
+   "model": null
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "PAJERO",
+   "brand": "MITSUBISHI",
+   "model": "PAJERO"
+  },
+  {
+   "rawBrand": "MITSUBISHI",
+   "rawModel": "PAJIERO",
+   "brand": "MITSUBISHI",
+   "model": "PAJERO"
+  },
+  {
+   "rawBrand": "MITSUBISHIL",
+   "rawModel": "SHOGUN",
+   "brand": "MITSUBISHI",
+   "model": "SHOGUN"
+  },
+  {
+   "rawBrand": "NBP269",
+   "rawModel": "OPEL",
+   "brand": "OPEL",
+   "model": null
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "",
+   "brand": "NISSAN",
+   "model": null
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "??",
+   "brand": "NISSAN",
+   "model": null
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "ARYA",
+   "brand": "NISSAN",
+   "model": "ARYA"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "JUKE",
+   "brand": "NISSAN",
+   "model": "JUKE"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "JUKE220842",
+   "brand": "NISSAN",
+   "model": "JUKE"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "MARCH",
+   "brand": "NISSAN",
+   "model": "MARCH"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "MERCEDES",
+   "brand": "NISSAN",
+   "model": null
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "MICRA",
+   "brand": "NISSAN",
+   "model": "MICRA"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "MURCH",
+   "brand": "NISSAN",
+   "model": "MARCH"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "NAVARA",
+   "brand": "NISSAN",
+   "model": "NAVARA"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "NISSA",
+   "brand": "NISSAN",
+   "model": null
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "NISSAN",
+   "brand": "NISSAN",
+   "model": null
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "NISSAN JUKE",
+   "brand": "NISSAN",
+   "model": "JUKE"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "NOTE",
+   "brand": "NISSAN",
+   "model": "NOTE"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "NOTE HYBRID",
+   "brand": "NISSAN",
+   "model": "NOTE"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "PRADO",
+   "brand": "TOYOTA",
+   "model": "PRADO"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "QASHQAI",
+   "brand": "NISSAN",
+   "model": "QASHQAI"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "QASQAI",
+   "brand": "NISSAN",
+   "model": "QASHQAI"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "QUASHKAI",
+   "brand": "NISSAN",
+   "model": "QASHQAI"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "SERENA",
+   "brand": "NISSAN",
+   "model": "SERENA"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "X - TRAIL",
+   "brand": "NISSAN",
+   "model": "X-TRAIL"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "X TRAIL",
+   "brand": "NISSAN",
+   "model": "X-TRAIL"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "X-TRAIL",
+   "brand": "NISSAN",
+   "model": "X-TRAIL"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "XTRAIL",
+   "brand": "NISSAN",
+   "model": "X-TRAIL"
+  },
+  {
+   "rawBrand": "OPEL",
+   "rawModel": "",
+   "brand": "OPEL",
+   "model": null
+  },
+  {
+   "rawBrand": "OPEL",
+   "rawModel": "MOKKA",
+   "brand": "OPEL",
+   "model": "MOKKA"
+  },
+  {
+   "rawBrand": "OPEL",
+   "rawModel": "OPEL",
+   "brand": "OPEL",
+   "model": null
+  },
+  {
+   "rawBrand": "OPEL VAN",
+   "rawModel": "OPEL VAN",
+   "brand": "OPEL",
+   "model": null
+  },
+  {
+   "rawBrand": "PAJERO",
+   "rawModel": "",
+   "brand": "MITSUBISHI",
+   "model": "PAJERO"
+  },
+  {
+   "rawBrand": "PEAUGEOT",
+   "rawModel": "PEAGIOT 3008",
+   "brand": "PEUGEOT",
+   "model": "3008"
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "",
+   "brand": "PEUGEOT",
+   "model": null
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "111",
+   "brand": "PEUGEOT",
+   "model": null
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "2008",
+   "brand": "PEUGEOT",
+   "model": "2008"
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "3008",
+   "brand": "PEUGEOT",
+   "model": "3008"
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "307",
+   "brand": "PEUGEOT",
+   "model": "307"
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "308",
+   "brand": "PEUGEOT",
+   "model": "308"
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "PEUGEOT",
+   "brand": "PEUGEOT",
+   "model": null
+  },
+  {
+   "rawBrand": "PEUGEOT",
+   "rawModel": "RED",
+   "brand": "PEUGEOT",
+   "model": null
+  },
+  {
+   "rawBrand": "PEUGEOTS",
+   "rawModel": "",
+   "brand": "PEUGEOT",
+   "model": null
+  },
+  {
+   "rawBrand": "PORSCHE",
+   "rawModel": "",
+   "brand": "PORSCHE",
+   "model": null
+  },
+  {
+   "rawBrand": "PORSCHE",
+   "rawModel": "911",
+   "brand": "PORSCHE",
+   "model": "911"
+  },
+  {
+   "rawBrand": "PORSCHE",
+   "rawModel": "???",
+   "brand": "PORSCHE",
+   "model": null
+  },
+  {
+   "rawBrand": "PORSCHE",
+   "rawModel": "CAYENNE",
+   "brand": "PORSCHE",
+   "model": "CAYENNE"
+  },
+  {
+   "rawBrand": "PORSCHE",
+   "rawModel": "PORSCHE",
+   "brand": "PORSCHE",
+   "model": null
+  },
+  {
+   "rawBrand": "PRADO",
+   "rawModel": "PRADO",
+   "brand": "TOYOTA",
+   "model": "PRADO"
+  },
+  {
+   "rawBrand": "RANGE ROVER",
+   "rawModel": "",
+   "brand": "RANGE ROVER",
+   "model": null
+  },
+  {
+   "rawBrand": "RANGE ROVER",
+   "rawModel": "DISCOVERY",
+   "brand": "LAND ROVER",
+   "model": "DISCOVERY"
+  },
+  {
+   "rawBrand": "RANGE ROVER",
+   "rawModel": "RANGE ROVER",
+   "brand": "RANGE ROVER",
+   "model": null
+  },
+  {
+   "rawBrand": "RANGE ROVER",
+   "rawModel": "SPORT",
+   "brand": "RANGE ROVER",
+   "model": "SPORT"
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "",
+   "brand": "RENAULT",
+   "model": null
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "11",
+   "brand": "RENAULT",
+   "model": null
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "ARKANA",
+   "brand": "RENAULT",
+   "model": "ARKANA"
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "CLIO",
+   "brand": "RENAULT",
+   "model": "CLIO"
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "NISSAN",
+   "brand": "RENAULT",
+   "model": null
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "RENAULT",
+   "brand": "RENAULT",
+   "model": null
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "RENAULT ARKANA",
+   "brand": "RENAULT",
+   "model": "ARKANA"
+  },
+  {
+   "rawBrand": "RENAULT",
+   "rawModel": "VAN",
+   "brand": "RENAULT",
+   "model": null
+  },
+  {
+   "rawBrand": "SANG YONG",
+   "rawModel": "",
+   "brand": "SSANGYONG",
+   "model": null
+  },
+  {
+   "rawBrand": "SEAT",
+   "rawModel": "",
+   "brand": "SEAT",
+   "model": null
+  },
+  {
+   "rawBrand": "SEAT",
+   "rawModel": "????",
+   "brand": "SEAT",
+   "model": null
+  },
+  {
+   "rawBrand": "SEAT",
+   "rawModel": "NISSAN",
+   "brand": "SEAT",
+   "model": null
+  },
+  {
+   "rawBrand": "SEAT",
+   "rawModel": "SEAT",
+   "brand": "SEAT",
+   "model": null
+  },
+  {
+   "rawBrand": "SKODA",
+   "rawModel": "",
+   "brand": "SKODA",
+   "model": null
+  },
+  {
+   "rawBrand": "SKODA",
+   "rawModel": "KAROQ",
+   "brand": "SKODA",
+   "model": "KAROQ"
+  },
+  {
+   "rawBrand": "SKODA",
+   "rawModel": "OCTAVIA",
+   "brand": "SKODA",
+   "model": "OCTAVIA"
+  },
+  {
+   "rawBrand": "SKODA",
+   "rawModel": "SCODA",
+   "brand": "SKODA",
+   "model": null
+  },
+  {
+   "rawBrand": "SKODA",
+   "rawModel": "SKODA",
+   "brand": "SKODA",
+   "model": null
+  },
+  {
+   "rawBrand": "SMART",
+   "rawModel": "",
+   "brand": "SMART",
+   "model": null
+  },
+  {
+   "rawBrand": "SMART",
+   "rawModel": "451",
+   "brand": "SMART",
+   "model": "451"
+  },
+  {
+   "rawBrand": "SMART",
+   "rawModel": "FOUR4",
+   "brand": "SMART",
+   "model": "FOUR4"
+  },
+  {
+   "rawBrand": "SMART",
+   "rawModel": "SMART",
+   "brand": "SMART",
+   "model": null
+  },
+  {
+   "rawBrand": "SOUPAROU",
+   "rawModel": "",
+   "brand": "SUBARU",
+   "model": null
+  },
+  {
+   "rawBrand": "SUBARU",
+   "rawModel": "",
+   "brand": "SUBARU",
+   "model": null
+  },
+  {
+   "rawBrand": "SUSUKI",
+   "rawModel": "",
+   "brand": "SUZUKI",
+   "model": null
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "",
+   "brand": "SUZUKI",
+   "model": null
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "ALTO",
+   "brand": "SUZUKI",
+   "model": "ALTO"
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "JIMNY",
+   "brand": "SUZUKI",
+   "model": "JIMNY"
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "SUZUKI",
+   "brand": "SUZUKI",
+   "model": null
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "SWEEFR",
+   "brand": "SUZUKI",
+   "model": "SWIFT"
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "SWIFT",
+   "brand": "SUZUKI",
+   "model": "SWIFT"
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "SX4",
+   "brand": "SUZUKI",
+   "model": "SX4"
+  },
+  {
+   "rawBrand": "SUZUKI",
+   "rawModel": "VITARA",
+   "brand": "SUZUKI",
+   "model": "VITARA"
+  },
+  {
+   "rawBrand": "SUZUKI ALDO",
+   "rawModel": "",
+   "brand": "SUZUKI",
+   "model": "ALTO"
+  },
+  {
+   "rawBrand": "SUZUKI SWIFT",
+   "rawModel": "",
+   "brand": "SUZUKI",
+   "model": "SWIFT"
+  },
+  {
+   "rawBrand": "SUZUKI SWIFT",
+   "rawModel": "SUZUKI",
+   "brand": "SUZUKI",
+   "model": "SWIFT"
+  },
+  {
+   "rawBrand": "TBK804",
+   "rawModel": "TOYOTA",
+   "brand": "TOYOTA",
+   "model": null
+  },
+  {
+   "rawBrand": "TESLA",
+   "rawModel": "",
+   "brand": "TESLA",
+   "model": null
+  },
+  {
+   "rawBrand": "TESLA",
+   "rawModel": "TESLA",
+   "brand": "TESLA",
+   "model": null
+  },
+  {
+   "rawBrand": "TEST",
+   "rawModel": "CAR",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "",
+   "brand": "TOYOTA",
+   "model": null
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "AQUA",
+   "brand": "TOYOTA",
+   "model": "AQUA"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "AURIS",
+   "brand": "TOYOTA",
+   "model": "AURIS"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "AVENCIS",
+   "brand": "TOYOTA",
+   "model": "AVENSIS"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "AVENSIS",
+   "brand": "TOYOTA",
+   "model": "AVENSIS"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "C-HR",
+   "brand": "TOYOTA",
+   "model": "C-HR"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "CH-R",
+   "brand": "TOYOTA",
+   "model": "C-HR"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "CHR",
+   "brand": "TOYOTA",
+   "model": "C-HR"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "COROLLA",
+   "brand": "TOYOTA",
+   "model": "COROLLA"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "COROLLA AXIO",
+   "brand": "TOYOTA",
+   "model": "COROLLA AXIO"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "COROLLA CROSS",
+   "brand": "TOYOTA",
+   "model": "COROLLA CROSS"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "HARRIER",
+   "brand": "TOYOTA",
+   "model": "HARRIER"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "HILUX",
+   "brand": "TOYOTA",
+   "model": "HILUX"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "IQ",
+   "brand": "TOYOTA",
+   "model": "IQ"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "IST",
+   "brand": "TOYOTA",
+   "model": "IST"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "LAND CRUISER",
+   "brand": "TOYOTA",
+   "model": "LAND CRUISER"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "NISSAN",
+   "brand": "TOYOTA",
+   "model": null
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "PASSO",
+   "brand": "TOYOTA",
+   "model": "PASSO"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "PRIUS",
+   "brand": "TOYOTA",
+   "model": "PRIUS"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "RAIZ",
+   "brand": "TOYOTA",
+   "model": "RAIZE"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "RAIZE",
+   "brand": "TOYOTA",
+   "model": "RAIZE"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "RAV 4",
+   "brand": "TOYOTA",
+   "model": "RAV4"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "RAV-4",
+   "brand": "TOYOTA",
+   "model": "RAV4"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "RAV4",
+   "brand": "TOYOTA",
+   "model": "RAV4"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "TOYOTA",
+   "brand": "TOYOTA",
+   "model": null
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "VITZ",
+   "brand": "TOYOTA",
+   "model": "VITZ"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "YARIS",
+   "brand": "TOYOTA",
+   "model": "YARIS"
+  },
+  {
+   "rawBrand": "TOYOTA",
+   "rawModel": "YIARIS",
+   "brand": "TOYOTA",
+   "model": "YARIS"
+  },
+  {
+   "rawBrand": "TOYOTA YARIS",
+   "rawModel": "YARIS",
+   "brand": "TOYOTA",
+   "model": "YARIS"
+  },
+  {
+   "rawBrand": "TTT",
+   "rawModel": "",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "UNKNOWN",
+   "rawModel": "",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "V/W",
+   "rawModel": "",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "V/W",
+   "rawModel": "POLO",
+   "brand": "VOLKSWAGEN",
+   "model": "POLO"
+  },
+  {
+   "rawBrand": "V/W",
+   "rawModel": "T-ROC",
+   "brand": "VOLKSWAGEN",
+   "model": "T-ROC"
+  },
+  {
+   "rawBrand": "V/W",
+   "rawModel": "VW",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "VAN",
+   "rawModel": "",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "VAN",
+   "rawModel": "VAN",
+   "brand": null,
+   "model": null
+  },
+  {
+   "rawBrand": "VOLKSWAGEN",
+   "rawModel": "",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "VOLKSWAGEN",
+   "rawModel": "GOLF",
+   "brand": "VOLKSWAGEN",
+   "model": "GOLF"
+  },
+  {
+   "rawBrand": "VOLKSWAGEN",
+   "rawModel": "POLO",
+   "brand": "VOLKSWAGEN",
+   "model": "POLO"
+  },
+  {
+   "rawBrand": "VOLKSWAGEN",
+   "rawModel": "TIGUAN",
+   "brand": "VOLKSWAGEN",
+   "model": "TIGUAN"
+  },
+  {
+   "rawBrand": "VOLKSWAGEN",
+   "rawModel": "VW",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "VOLVO",
+   "rawModel": "",
+   "brand": "VOLVO",
+   "model": null
+  },
+  {
+   "rawBrand": "VOLVO",
+   "rawModel": "V40",
+   "brand": "VOLVO",
+   "model": "V40"
+  },
+  {
+   "rawBrand": "VOLVO",
+   "rawModel": "V50",
+   "brand": "VOLVO",
+   "model": "V50"
+  },
+  {
+   "rawBrand": "VOLVO",
+   "rawModel": "VOLVO",
+   "brand": "VOLVO",
+   "model": null
+  },
+  {
+   "rawBrand": "VOLVO",
+   "rawModel": "XC60",
+   "brand": "VOLVO",
+   "model": "XC60"
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "ESTATE",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "GOLF",
+   "brand": "VOLKSWAGEN",
+   "model": "GOLF"
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "GOLF PLUS",
+   "brand": "VOLKSWAGEN",
+   "model": "GOLF PLUS"
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "PASAT",
+   "brand": "VOLKSWAGEN",
+   "model": "PASSAT"
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "STONICK",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "T ROC",
+   "brand": "VOLKSWAGEN",
+   "model": "T-ROC"
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "T-ROC",
+   "brand": "VOLKSWAGEN",
+   "model": "T-ROC"
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "TROC",
+   "brand": "VOLKSWAGEN",
+   "model": "T-ROC"
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "VW",
+   "brand": "VOLKSWAGEN",
+   "model": null
+  },
+  {
+   "rawBrand": "VW",
+   "rawModel": "VW TIGUAN",
+   "brand": "VOLKSWAGEN",
+   "model": "TIGUAN"
+  },
+  {
+   "rawBrand": "VX",
+   "rawModel": "POLO",
+   "brand": "VOLKSWAGEN",
+   "model": "POLO"
+  },
+  {
+   "rawBrand": "WWWW",
+   "rawModel": "",
+   "brand": null,
+   "model": null
+  }
+ ],
+ "colors": [
+  {
+   "rawColor": "",
+   "color": null
+  },
+  {
+   "rawColor": "11",
+   "color": null
+  },
+  {
+   "rawColor": "111",
+   "color": null
+  },
+  {
+   "rawColor": "??",
+   "color": null
+  },
+  {
+   "rawColor": "???",
+   "color": null
+  },
+  {
+   "rawColor": "????",
+   "color": null
+  },
+  {
+   "rawColor": "ASPRO",
+   "color": "WHITE"
+  },
+  {
+   "rawColor": "BEIGE",
+   "color": "BEIGE"
+  },
+  {
+   "rawColor": "BLACK",
+   "color": "BLACK"
+  },
+  {
+   "rawColor": "BLACK & WHITE",
+   "color": "BLACK & WHITE"
+  },
+  {
+   "rawColor": "BLUE",
+   "color": "BLUE"
+  },
+  {
+   "rawColor": "BR",
+   "color": "BROWN"
+  },
+  {
+   "rawColor": "BROWN",
+   "color": "BROWN"
+  },
+  {
+   "rawColor": "CREAM AND RED ROOF",
+   "color": "CREAM"
+  },
+  {
+   "rawColor": "CREIO",
+   "color": null
+  },
+  {
+   "rawColor": "CV",
+   "color": null
+  },
+  {
+   "rawColor": "DARK BLUE",
+   "color": "DARK BLUE"
+  },
+  {
+   "rawColor": "DARK GREY",
+   "color": "DARK GREY"
+  },
+  {
+   "rawColor": "DEEP BLUE",
+   "color": "DARK BLUE"
+  },
+  {
+   "rawColor": "GALAZIO",
+   "color": "LIGHT BLUE"
+  },
+  {
+   "rawColor": "GOLD",
+   "color": "GOLD"
+  },
+  {
+   "rawColor": "GOLDEN",
+   "color": "GOLD"
+  },
+  {
+   "rawColor": "GRAY",
+   "color": "GREY"
+  },
+  {
+   "rawColor": "GRAYCY381",
+   "color": "GREY"
+  },
+  {
+   "rawColor": "GREEN",
+   "color": "GREEN"
+  },
+  {
+   "rawColor": "GREI",
+   "color": "GREY"
+  },
+  {
+   "rawColor": "GREY",
+   "color": "GREY"
+  },
+  {
+   "rawColor": "GREY/GREEN",
+   "color": "GREY/GREEN"
+  },
+  {
+   "rawColor": "GRI",
+   "color": "GREY"
+  },
+  {
+   "rawColor": "LIGHT BLUE",
+   "color": "LIGHT BLUE"
+  },
+  {
+   "rawColor": "MAVRO",
+   "color": "BLACK"
+  },
+  {
+   "rawColor": "MOLIVI",
+   "color": "DARK GREY"
+  },
+  {
+   "rawColor": "MPLE",
+   "color": "BLUE"
+  },
+  {
+   "rawColor": "NAVY BLUE",
+   "color": "NAVY BLUE"
+  },
+  {
+   "rawColor": "NEGRU",
+   "color": "BLACK"
+  },
+  {
+   "rawColor": "ORANGE",
+   "color": "ORANGE"
+  },
+  {
+   "rawColor": "PENCIL",
+   "color": "DARK GREY"
+  },
+  {
+   "rawColor": "PURPLE",
+   "color": "PURPLE"
+  },
+  {
+   "rawColor": "RED",
+   "color": "RED"
+  },
+  {
+   "rawColor": "RED WITH BLACK ROOF",
+   "color": "RED"
+  },
+  {
+   "rawColor": "SILVER",
+   "color": "SILVER"
+  },
+  {
+   "rawColor": "WHITE",
+   "color": "WHITE"
+  },
+  {
+   "rawColor": "WHITE PEARL",
+   "color": "WHITE PEARL"
+  },
+  {
+   "rawColor": "XRISO",
+   "color": "GOLD"
+  },
+  {
+   "rawColor": "YELLOW",
+   "color": "YELLOW"
+  }
+ ]
+}

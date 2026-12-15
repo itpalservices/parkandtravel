@@ -1,0 +1,114 @@
+<div
+  ngbDropdown
+  class="vehicle-select"
+  container="body"
+  autoClose="outside"
+  display="dynamic"
+  placement="bottom-start bottom-end top-start top-end"
+  (openChange)="onOpenChange($event)"
+>
+  <button
+    type="button"
+    class="form-control vehicle-select-trigger"
+    [class.is-invalid]="invalid()"
+    [class.has-value]="!!value()"
+    [attr.id]="inputId()"
+    [disabled]="disabled()"
+    ngbDropdownToggle
+  >
+    <span class="vehicle-select-text" [class.placeholder-text]="!value()">
+      {{ value() ? selectedName() || '…' : shownPlaceholder() }}
+    </span>
+    @if (value() && clearable() && !disabled()) {
+      <span
+        class="vehicle-select-clear"
+        role="button"
+        tabindex="-1"
+        [attr.aria-label]="'Clear ' + addLabel()"
+        title="Clear"
+        (click)="clear($event)"
+        >&times;</span
+      >
+    }
+    <span class="vehicle-select-caret" aria-hidden="true"></span>
+  </button>
+
+  <div ngbDropdownMenu class="vehicle-select-menu">
+    <div class="vehicle-select-search">
+      <input
+        #searchInput
+        type="text"
+        class="vehicle-select-search-input"
+        [placeholder]="canAddHere() ? 'Search or add a ' + addLabel() + '…' : 'Search…'"
+        [value]="query()"
+        (input)="onSearch($any($event.target).value)"
+        (keydown)="onSearchKeydown($event)"
+        autocomplete="off"
+      />
+    </div>
+
+    <div class="vehicle-select-list" #listEl role="listbox">
+      @if (!loaded()) {
+        @if (loadError()) {
+          <div class="vehicle-select-note error">
+            Could not load the list.
+            <button type="button" class="link-btn" (click)="retryLoad()">Retry</button>
+          </div>
+        } @else {
+          <div class="vehicle-select-note">Loading…</div>
+        }
+      } @else {
+        @for (option of options(); track $index; let i = $index) {
+          @if (option.type === 'item') {
+            @if (option.similar && (i === 0 || $any(options()[i - 1]).similar !== true)) {
+              <div class="vehicle-select-section">Did you mean…</div>
+            }
+            <button
+              type="button"
+              class="vehicle-select-option"
+              role="option"
+              [attr.data-index]="i"
+              [attr.aria-selected]="isOptionSelected(option)"
+              [class.active]="activeIndex() === i"
+              [class.selected]="isOptionSelected(option)"
+              (mouseenter)="activeIndex.set(i)"
+              (click)="choose(option)"
+            >
+              {{ option.item.name }}
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="vehicle-select-option add-option"
+              [attr.data-index]="i"
+              [class.active]="activeIndex() === i"
+              [disabled]="adding()"
+              (mouseenter)="activeIndex.set(i)"
+              (click)="choose(option)"
+            >
+              @if (adding()) {
+                Adding…
+              } @else {
+                + Add {{ addLabel() }} "<strong>{{ option.name }}</strong>"
+                @if (hasSimilar()) {
+                  <span class="add-hint">only if none of the above</span>
+                }
+              }
+            </button>
+          }
+        } @empty {
+          <div class="vehicle-select-note">
+            @if (query()) {
+              No matches
+            } @else {
+              No options
+            }
+          </div>
+        }
+        @if (addError()) {
+          <div class="vehicle-select-note error">{{ addError() }}</div>
+        }
+      }
+    </div>
+  </div>
+</div>

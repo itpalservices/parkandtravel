@@ -273,9 +273,11 @@ export async function getCardDetails(
   switch (cardType) {
     case "total-cars":
       query = `
-        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b."carBrand", b."carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
+        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
         FROM bookings b
         LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+        LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
+        LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
         WHERE b.deleteflag = 0
           AND b."dateFrom" <= '${todayStr}'::date
           AND b."bookingStatusId" = 'bookingStatus_parked'
@@ -284,9 +286,11 @@ export async function getCardDetails(
       break;
     case "today-check-ins":
       query = `
-        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b."carBrand", b."carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", NULL as "parkPlace"
+        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", NULL as "parkPlace"
         FROM bookings b
         LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+        LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
+        LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
         WHERE b.deleteflag = 0
           AND ${todayCheckInCondition}
           AND b."bookingStatusId" = 'bookingStatus_created'
@@ -295,9 +299,11 @@ export async function getCardDetails(
       break;
     case "today-check-outs":
       query = `
-        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b."carBrand", b."carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
+        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
         FROM bookings b
         LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+        LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
+        LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
         WHERE b.deleteflag = 0
           AND ${todayCheckOutCondition}
           AND b."bookingStatusId" = 'bookingStatus_parked'
@@ -306,9 +312,11 @@ export async function getCardDetails(
       break;
     case "wash-today":
       query = `
-        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b."carBrand", b."carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
+        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
         FROM bookings b
         LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+        LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
+        LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
         WHERE b.deleteflag = 0
           AND ${todayCheckOutCondition}
           AND b."washService" = true
@@ -318,9 +326,11 @@ export async function getCardDetails(
       break;
     case "wash-tomorrow":
       query = `
-        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b."carBrand", b."carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
+        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace"
         FROM bookings b
         LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+        LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
+        LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
         WHERE b.deleteflag = 0
           AND ${tomorrowCheckOutCondition}
           AND b."washService" = true

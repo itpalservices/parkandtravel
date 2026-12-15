@@ -1,15 +1,13 @@
 import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
-import { NgbDropdownModule, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
-import { Booking, DateRangeFilter, BookingImageInfo, BookingSortField, BookingSortDirection } from '../../../../shared/models/booking.model';
+import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
+import { Booking, DateRangeFilter, BookingImageInfo, BookingSortField, BookingSortDirection, ParkExtraFields } from '../../../../shared/models/booking.model';
 import { buildTelHref } from '../../../../shared/utils/phone.util';
-import { compressImageFile } from '../../../../shared/utils/image-compression.util';
 import { BookingsService } from '../../../../core/services/bookings.service';
 import { ApiService } from '../../../../core/services/api.service';
 import { UserProfileService } from '../../../../core/services/user-profile.service';
 import { ShiftService } from '../../../../core/services/shift.service';
-import { SettingsService } from '../../../../core/services/settings.service';
 import { ZebraPrintService } from '../../../../core/services/zebra-print.service';
 import Swal from 'sweetalert2';
 import {
@@ -24,8 +22,7 @@ import { RouterModule } from '@angular/router';
 import { FormAction } from '../../../../shared/enums/form-action.enum';
 import { ImageCarouselComponent } from '../../../../shared/components/image-carousel/image-carousel.component';
 import { PRIMARY_COLOR } from '../../../../shared/constants/theme.constants';
-import { escapeHtml } from '../../../../shared/utils/html.util';
-import { makeInputUppercase } from '../../../../shared/directives/uppercase-input.directive';
+import { openParkDetailsModal } from '../park-details-modal/park-details-modal.component';
 import { BookingTableColumn, columnsForRole } from './bookings-table-columns';
 import { BookingsTableLayoutService } from './bookings-table-layout.service';
 
@@ -84,7 +81,7 @@ export class BookingsListComponent {
     private apiService: ApiService,
     private userProfileService: UserProfileService,
     private shiftService: ShiftService,
-    private settingsService: SettingsService,
+    private modalService: NgbModal,
     private zebraPrintService: ZebraPrintService,
   ) {
     this.tableLayout.ensureLoaded();
@@ -881,439 +878,62 @@ export class BookingsListComponent {
     newStatusId: string,
     newStatusLabel: string,
   ): Promise<void> {
-    const modalSelectedFiles: File[] = [];
-    const modalFileSignatures = new Set<string>();
-
-    let mandatoryCheckInPayment = false;
-    let exemptMandatoryPayment = false;
-    let latestPaymentDate: string | null = null;
-    try {
-      const requests: Promise<any>[] = [
-        firstValueFrom(this.settingsService.getSettings()),
-        firstValueFrom(this.apiService.get<any>(`/bookings/${booking.id}/checkin-payment-info`)),
-      ];
-      if (booking.userId) {
-        requests.push(firstValueFrom(this.apiService.get<any>(`/user/${booking.userId}/settings`)));
-      }
-      const [settingsResp, paymentInfoResp, userSettingsResp] = await Promise.all(requests);
-      mandatoryCheckInPayment = settingsResp.mandatoryCheckInPayment ?? false;
-      latestPaymentDate = paymentInfoResp?.data?.latestPaymentDate ?? null;
-      exemptMandatoryPayment = userSettingsResp?.data?.exemptMandatoryPayment ?? false;
-    } catch {
-      // proceed with defaults
-    }
-    // The mandatory toggle only binds drivers — admins always see check-in payment as optional,
-    // regardless of the setting, since they have full discretion over amount/discount/complimentary.
-    const effectiveMandatory = this.isDriver && mandatoryCheckInPayment && !exemptMandatoryPayment;
-
-    const finalPrice = booking.finalPrice ?? null;
-    const paidAmount = booking.paidAmount ?? 0;
-    const walleePaidCI = booking.walleePaidAmount ?? 0;
-    const checkinPaidCI = paidAmount - walleePaidCI;
-    const dateStr = latestPaymentDate ? new Date(latestPaymentDate).toLocaleDateString() : '';
-
-    let paymentSectionHtml = '';
-    let showPaymentFields = false;
-    let prefilledAmount = 0;
-
-    if (finalPrice === null) {
-      paymentSectionHtml = `
-        <div style="margin-top:20px; border-top:1px solid #e5e7eb; padding-top:16px;">
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 14px; color:#64748b; font-size:13px; line-height:1.5;">
-            ℹ️ Payment collection is not available because the check-out details are not set.
-          </div>
-        </div>`;
-    } else if (paidAmount >= finalPrice) {
-      let paidMsg = '';
-      if (walleePaidCI >= finalPrice) {
-        paidMsg = `✓ No payment required — booking was fully paid online (€${walleePaidCI.toFixed(2)}${dateStr ? ` at ${dateStr}` : ''}).`;
-      } else if (checkinPaidCI >= finalPrice) {
-        paidMsg = `✓ No payment required — booking was fully paid at check-in (€${checkinPaidCI.toFixed(2)}).`;
-      } else {
-        paidMsg = `✓ No payment required — booking is fully paid (online: €${walleePaidCI.toFixed(2)}, check-in: €${checkinPaidCI.toFixed(2)}).`;
-      }
-      paymentSectionHtml = `
-        <div style="margin-top:20px; border-top:1px solid #e5e7eb; padding-top:16px;">
-          <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 14px; color:#15803d; font-size:13px; line-height:1.5;">
-            ${paidMsg}
-          </div>
-        </div>`;
-    } else {
-      showPaymentFields = true;
-      let infoHtml = '';
-      if (paidAmount > 0) {
-        const remaining = parseFloat((finalPrice - paidAmount).toFixed(2));
-        prefilledAmount = remaining;
-        const paidInfoParts: string[] = [];
-        if (walleePaidCI > 0) paidInfoParts.push(`Paid online: €${walleePaidCI.toFixed(2)}${dateStr ? ` at ${dateStr}` : ''}`);
-        if (checkinPaidCI > 0) paidInfoParts.push(`Paid at check-in: €${checkinPaidCI.toFixed(2)}`);
-        infoHtml = `<div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:8px 12px; color:#1d4ed8; font-size:13px; margin-bottom:12px;">
-          ℹ️ ${paidInfoParts.join('. ')}. Remaining balance: €${remaining.toFixed(2)}.
-        </div>`;
-      } else {
-        prefilledAmount = finalPrice;
-      }
-      // Drivers collect exactly the pre-filled amount — only the payment method is theirs to
-      // choose. Admins keep full control and can adjust the amount as today.
-      const amountDisabledAttr = this.isDriver ? 'disabled' : '';
-      const amountDisabledStyle = this.isDriver ? 'background:#f3f4f6; color:#6b7280; cursor:not-allowed;' : '';
-      const complimentaryOptionHtml = this.isDriver ? '' : `
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px;"><input type="radio" id="swal-checkin-pm-complimentary" name="swal-checkin-pm" value="complimentary" style="width:16px;height:16px;"> Complimentary</label>`;
-      const discountQuestionHtml = this.isDriver ? '' : `
-        <div id="swal-checkin-discount-question" style="display:none; margin-top:10px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px;">
-          <div style="font-size:13px; color:#92400e; margin-bottom:8px;">The entered amount is less than the €${prefilledAmount.toFixed(2)} due. Is the remaining balance discounted?</div>
-          <div style="display:flex; gap:16px;">
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px;"><input type="radio" name="swal-checkin-discount" value="yes" style="width:16px;height:16px;"> Yes, discount</label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px;"><input type="radio" name="swal-checkin-discount" value="no" style="width:16px;height:16px;"> No, remainder due at checkout</label>
-          </div>
-        </div>`;
-      // Card receipts are always emailed; for cash the driver/admin decides (unticked by default).
-      const customerEmail = booking.email || '';
-      const sendEmailHtml = customerEmail ? `
-        <div id="swal-checkin-send-email-wrap" style="margin-top:12px;">
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px;"><input type="checkbox" id="swal-checkin-send-email" style="width:16px;height:16px;"> Email receipt to ${customerEmail}</label>
-        </div>` : '';
-      const fieldsHtml = `
-        ${infoHtml}
-        <div style="margin-bottom:12px;">
-          <label style="display:block; font-weight:600; margin-bottom:6px; color:#374151; font-size:14px;">Amount (€)${effectiveMandatory ? ' <span style="color:#dc3545;">*</span>' : ''}</label>
-          <input id="swal-checkin-amount" type="number" step="0.01" min="0" class="swal2-input" value="${prefilledAmount.toFixed(2)}" style="margin:0; width:100%; box-sizing:border-box; ${amountDisabledStyle}" ${amountDisabledAttr}>
-          ${discountQuestionHtml}
-        </div>
-        <div>
-          <label style="display:block; font-weight:600; margin-bottom:6px; color:#374151; font-size:14px;">Payment Method</label>
-          <div style="display:flex; gap:16px; margin-top:6px; flex-wrap:wrap;">
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px;"><input type="radio" name="swal-checkin-pm" value="cash" checked style="width:16px;height:16px;"> Cash</label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px;"><input type="radio" name="swal-checkin-pm" value="card" style="width:16px;height:16px;"> Card</label>
-            ${complimentaryOptionHtml}
-          </div>
-        </div>
-        ${sendEmailHtml}`;
-      if (effectiveMandatory) {
-        paymentSectionHtml = `
-          <div style="margin-top:20px; border-top:1px solid #e5e7eb; padding-top:16px;">
-            <div style="font-weight:600; color:#374151; font-size:14px; margin-bottom:12px;">Check-in Payment <span style="color:#dc3545;">*</span></div>
-            ${fieldsHtml}
-          </div>`;
-      } else {
-        paymentSectionHtml = `
-          <div style="margin-top:20px; border-top:1px solid #e5e7eb; padding-top:16px;">
-            <div id="swal-checkin-header" style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; padding:4px 0; user-select:none;">
-              <span style="font-weight:600; color:${PRIMARY_COLOR}; font-size:14px;">Record check-in payment (optional)</span>
-              <span id="swal-checkin-chevron" style="color:${PRIMARY_COLOR}; font-size:11px; font-weight:bold;">▶</span>
-            </div>
-            <div id="swal-checkin-body" style="display:none; margin-top:12px;">
-              ${fieldsHtml}
-            </div>
-          </div>`;
-      }
-    }
-
-    Swal.fire({
-      title: 'Parked Details',
-      html: `
-        <div style="text-align: left;">
-          <div style="display: flex; gap: 12px; margin-bottom: 16px;">
-            <div style="flex: 1;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Parking Place <span style="color: #dc3545;">*</span></label>
-              <input id="swal-park-place" class="swal2-input" placeholder="_-___" style="margin: 0; width: 100%; box-sizing: border-box;" />
-            </div>
-            <div style="flex: 1;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Km</label>
-              <input id="swal-mileage" class="swal2-input" type="number" min="0" placeholder="Mileage" style="margin: 0; width: 100%; box-sizing: border-box;" />
-            </div>
-          </div>
-          <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
-            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Plate No. <span style="color: #dc3545;">*</span></label>
-              <input id="swal-plate-no" class="swal2-input" placeholder="Plate number" value="${escapeHtml(booking.plateNo)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
-            </div>
-            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Brand <span style="color: #dc3545;">*</span></label>
-              <input id="swal-car-brand" class="swal2-input" placeholder="Car brand" value="${escapeHtml(booking.carBrand)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
-            </div>
-            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Model <span style="color: #dc3545;">*</span></label>
-              <input id="swal-car-model" class="swal2-input" placeholder="Car model" value="${escapeHtml(booking.carModel)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
-            </div>
-            <div style="flex: 1 1 calc(50% - 6px); min-width: 140px;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Car Color</label>
-              <input id="swal-car-color" class="swal2-input" placeholder="Car color" value="${escapeHtml(booking.carColor)}" style="margin: 0; width: 100%; box-sizing: border-box;" />
-            </div>
-          </div>
-          <div style="display: flex; gap: 12px; margin-bottom: 16px;">
-            <div style="flex: 1;">
-              <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Adults <span style="color: #dc3545;">*</span></label>
-              <input id="swal-adults" class="swal2-input" type="number" min="1" max="20" value="${booking.adults || 1}" style="margin: 0; width: 100%; box-sizing: border-box;" />
-            </div>
-            <div style="flex: 1; display: flex; align-items: flex-end; padding-bottom: 4px;">
-              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: #374151; font-size: 14px; user-select: none;">
-                <input id="swal-keep-keys" type="checkbox" style="width: 18px; height: 18px; cursor: pointer;" />
-                Customer Keep Keys
-              </label>
-            </div>
-          </div>
-          <div style="margin-bottom: 16px;">
-            <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Comments</label>
-            <textarea id="swal-comments" class="swal2-textarea" placeholder="Any notes..." style="resize: none; margin: 0; width: 100%; box-sizing: border-box; min-height: 60px; resize: vertical;"></textarea>
-          </div>
-          <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #374151; font-size: 14px;">Vehicle Photos</label>
-          <div id="swal-image-upload-area" style="border: 2px dashed #d1d5db; border-radius: 12px; padding: 24px 16px; text-align: center; cursor: pointer; transition: all 0.2s ease; background: #f9fafb;">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 auto 8px;">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-              <circle cx="8.5" cy="8.5" r="1.5"></circle>
-              <polyline points="21 15 16 10 5 21"></polyline>
-            </svg>
-            <p style="margin: 0 0 4px; color: #6b7280; font-size: 14px;">Click or drag & drop to upload</p>
-            <p style="margin: 0; color: #9ca3af; font-size: 12px;">JPG, PNG or WEBP (max 10MB each)</p>
-          </div>
-          <input type="file" id="swal-image-input" multiple accept="image/jpeg,image/png,image/webp" style="display: none;" />
-          <div id="swal-image-preview" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;"></div>
-          ${paymentSectionHtml}
-        </div>
-      `,
-      showCancelButton: true,
-      confirmButtonText: 'Submit',
-      cancelButtonText: 'Cancel',
-      confirmButtonColor: PRIMARY_COLOR,
-      width: 520,
-      didOpen: () => {
-        makeInputUppercase(document.getElementById('swal-plate-no') as HTMLInputElement);
-        const parkPlaceInput = document.getElementById('swal-park-place') as HTMLInputElement;
-        parkPlaceInput.value = '_-___';
-        const EDITABLE = [0, 2, 3, 4];
-        parkPlaceInput.addEventListener('keydown', (e: KeyboardEvent) => {
-          if (e.key === 'Unidentified') return; // mobile IME — handled by input event
-          e.preventDefault();
-          const v = parkPlaceInput.value;
-          const chars = (v.length === 5 && v[1] === '-') ? v.split('') : '_-___'.split('');
-          if (e.key === 'Backspace' || e.key === 'Delete') {
-            for (let i = EDITABLE.length - 1; i >= 0; i--) {
-              if (chars[EDITABLE[i]] !== '_') { chars[EDITABLE[i]] = '_'; break; }
-            }
-          } else if (e.key.length === 1) {
-            for (const pos of EDITABLE) {
-              if (chars[pos] === '_') {
-                if (pos === 0 && /[A-Za-z]/.test(e.key)) { chars[0] = e.key.toUpperCase(); }
-                else if (pos !== 0 && /[0-9]/.test(e.key)) { chars[pos] = e.key; }
-                break;
-              }
-            }
-          }
-          parkPlaceInput.value = chars.join('');
-        });
-        parkPlaceInput.addEventListener('input', () => {
-          const meaningful = parkPlaceInput.value.replace(/[^A-Za-z0-9]/g, '');
-          const letter = (meaningful.match(/[A-Za-z]/)?.[0] ?? '').toUpperCase();
-          const digits = meaningful.replace(/[^0-9]/g, '').slice(0, 3);
-          parkPlaceInput.value = (letter || '_') + '-' + digits.padEnd(3, '_');
-        });
-        parkPlaceInput.addEventListener('paste', (e: Event) => e.preventDefault());
-
-        if (!effectiveMandatory && showPaymentFields) {
-          const header = document.getElementById('swal-checkin-header');
-          const body = document.getElementById('swal-checkin-body');
-          const chevron = document.getElementById('swal-checkin-chevron');
-          if (header && body && chevron) {
-            header.addEventListener('click', () => {
-              const isOpen = body.style.display !== 'none';
-              body.style.display = isOpen ? 'none' : 'block';
-              chevron.textContent = isOpen ? '▶' : '▼';
-            });
-          }
-        }
-
-        if (showPaymentFields) {
-          const sendEmailWrap = document.getElementById('swal-checkin-send-email-wrap');
-          const sendEmailInput = document.getElementById('swal-checkin-send-email') as HTMLInputElement | null;
-          document.querySelectorAll<HTMLInputElement>('input[name="swal-checkin-pm"]').forEach((radio) => {
-            radio.addEventListener('change', () => {
-              if (!sendEmailWrap || !radio.checked) return;
-              const isCash = radio.value === 'cash';
-              sendEmailWrap.style.display = isCash ? 'block' : 'none';
-              if (!isCash && sendEmailInput) sendEmailInput.checked = false;
-            });
-          });
-        }
-
-        if (showPaymentFields && !this.isDriver) {
-          const amountInput = document.getElementById('swal-checkin-amount') as HTMLInputElement | null;
-          const discountQuestion = document.getElementById('swal-checkin-discount-question');
-          const complimentaryRadio = document.getElementById('swal-checkin-pm-complimentary') as HTMLInputElement | null;
-          const updateDiscountVisibility = () => {
-            if (!amountInput || !discountQuestion) return;
-            const isComplimentary = complimentaryRadio?.checked ?? false;
-            const value = parseFloat(amountInput.value || '0');
-            const isShort = !isComplimentary && !isNaN(value) && value < prefilledAmount - 0.001;
-            discountQuestion.style.display = isShort ? 'block' : 'none';
-            if (!isShort) {
-              document.querySelectorAll<HTMLInputElement>('input[name="swal-checkin-discount"]').forEach((el) => { el.checked = false; });
-            }
-          };
-          amountInput?.addEventListener('input', updateDiscountVisibility);
-          document.querySelectorAll<HTMLInputElement>('input[name="swal-checkin-pm"]').forEach((radio) => {
-            radio.addEventListener('change', () => {
-              if (!amountInput) return;
-              if (radio.value === 'complimentary' && radio.checked) {
-                amountInput.value = '0.00';
-                amountInput.disabled = true;
-              } else if (radio.checked) {
-                amountInput.disabled = false;
-                if (parseFloat(amountInput.value || '0') === 0) {
-                  amountInput.value = prefilledAmount.toFixed(2);
-                }
-              }
-              updateDiscountVisibility();
-            });
-          });
-        }
-
-        const uploadArea = document.getElementById('swal-image-upload-area')!;
-        const fileInput = document.getElementById('swal-image-input') as HTMLInputElement;
-        const previewContainer = document.getElementById('swal-image-preview')!;
-
-        uploadArea.addEventListener('click', () => fileInput.click());
-        uploadArea.addEventListener('dragover', (e) => {
-          e.preventDefault();
-          uploadArea.style.borderColor = PRIMARY_COLOR;
-          uploadArea.style.background = '#f0f9ff';
-        });
-        uploadArea.addEventListener('dragleave', () => {
-          uploadArea.style.borderColor = '#d1d5db';
-          uploadArea.style.background = '#f9fafb';
-        });
-        uploadArea.addEventListener('drop', (e) => {
-          e.preventDefault();
-          uploadArea.style.borderColor = '#d1d5db';
-          uploadArea.style.background = '#f9fafb';
-          if (e.dataTransfer?.files) {
-            this.handleImageFiles(Array.from(e.dataTransfer.files), modalSelectedFiles, modalFileSignatures, previewContainer);
-          }
-        });
-        fileInput.addEventListener('change', () => {
-          if (fileInput.files) {
-            this.handleImageFiles(Array.from(fileInput.files), modalSelectedFiles, modalFileSignatures, previewContainer);
-            fileInput.value = '';
-          }
-        });
+    const result = await openParkDetailsModal(
+      this.modalService,
+      {
+        id: booking.id,
+        userId: booking.userId,
+        email: booking.email,
+        finalPrice: booking.finalPrice,
+        paidAmount: booking.paidAmount,
+        walleePaidAmount: booking.walleePaidAmount,
+        plateNo: booking.plateNo,
+        carBrandId: booking.carBrandId,
+        carModelId: booking.carModelId,
+        carColorId: booking.carColorId,
+        adults: booking.adults,
       },
-      preConfirm: async () => {
-        const parkPlace = (document.getElementById('swal-park-place') as HTMLInputElement).value.trim();
-        if (!parkPlace) { Swal.showValidationMessage('Parking place is required'); return false; }
-        if (!/^[A-Z]-\d{3}$/.test(parkPlace)) {
-          Swal.showValidationMessage('Parking place must be in format A-000 (e.g., A-001)');
-          return false;
-        }
-        if (!(document.getElementById('swal-plate-no') as HTMLInputElement).value.trim()) {
-          Swal.showValidationMessage('Plate number is required');
-          return false;
-        }
-        if (!(document.getElementById('swal-car-brand') as HTMLInputElement).value.trim()) {
-          Swal.showValidationMessage('Car brand is required');
-          return false;
-        }
-        if (!(document.getElementById('swal-car-model') as HTMLInputElement).value.trim()) {
-          Swal.showValidationMessage('Car model is required');
-          return false;
-        }
-        try {
-          const check = await firstValueFrom(this.bookingsService.checkParkPlaceAvailability(parkPlace, booking.id));
-          if (!check.available) { Swal.showValidationMessage('This parking place is already occupied by another vehicle'); return false; }
-        } catch {
-          Swal.showValidationMessage('Could not verify parking place availability'); return false;
-        }
-        const adultsStr = (document.getElementById('swal-adults') as HTMLInputElement).value.trim();
-        const adults = parseInt(adultsStr, 10);
-        if (!adultsStr || isNaN(adults) || adults < 1) { Swal.showValidationMessage('Adults is required (minimum 1)'); return false; }
+      this.isDriver,
+    );
+    if (!result) return;
 
-        let checkinPayment: { amount: number; paymentMethod: string; notes: string; isDiscount?: boolean; sendEmail?: boolean } | null = null;
-        if (showPaymentFields) {
-          const body = document.getElementById('swal-checkin-body');
-          const isExpanded = effectiveMandatory || (body !== null && body.style.display !== 'none');
-          if (isExpanded) {
-            const amtEl = document.getElementById('swal-checkin-amount') as HTMLInputElement;
-            const pmEl = document.querySelector('input[name="swal-checkin-pm"]:checked') as HTMLInputElement;
-            const amount = parseFloat(amtEl?.value || '0');
-            const paymentMethod = pmEl?.value || 'cash';
-            const isComplimentary = paymentMethod === 'complimentary';
-            if (effectiveMandatory && (!amtEl?.value || isNaN(amount) || (amount <= 0 && !isComplimentary))) {
-              Swal.showValidationMessage('Check-in payment amount is required'); return false;
-            }
-            let isDiscount = false;
-            if (!isComplimentary && amount < prefilledAmount - 0.001) {
-              const discountChoice = document.querySelector('input[name="swal-checkin-discount"]:checked') as HTMLInputElement | null;
-              if (!discountChoice) {
-                Swal.showValidationMessage('Please confirm whether the reduced amount is a discount'); return false;
-              }
-              isDiscount = discountChoice.value === 'yes';
-            }
-            if (amount > 0 || isComplimentary) {
-              const pmCap = paymentMethod.charAt(0).toUpperCase() + paymentMethod.slice(1);
-              const noteParts: string[] = [];
-              if (walleePaidCI > 0) noteParts.push(`Paid online: €${walleePaidCI.toFixed(2)}${dateStr ? ` at ${dateStr}` : ''}`);
-              if (checkinPaidCI > 0) noteParts.push(`Previously collected at check-in: €${checkinPaidCI.toFixed(2)}`);
-              const prevNote = noteParts.join('. ');
-              const notes = prevNote
-                ? `${prevNote}. Remaining balance collected at check-in: €${amount.toFixed(2)} (${pmCap}).`
-                : `Full amount collected at check-in: €${amount.toFixed(2)} (${pmCap}).`;
-              const sendEmail = paymentMethod === 'cash'
-                && (document.getElementById('swal-checkin-send-email') as HTMLInputElement | null)?.checked === true;
-              checkinPayment = { amount, paymentMethod, notes, isDiscount, sendEmail };
-            }
-          }
-        }
-
-        const mileageStr = (document.getElementById('swal-mileage') as HTMLInputElement).value.trim();
-        const mileageKm = mileageStr ? parseInt(mileageStr, 10) : undefined;
-        const plateNo = (document.getElementById('swal-plate-no') as HTMLInputElement).value.trim().toUpperCase() || undefined;
-        const carBrand = (document.getElementById('swal-car-brand') as HTMLInputElement).value.trim() || undefined;
-        const carModel = (document.getElementById('swal-car-model') as HTMLInputElement).value.trim() || undefined;
-        const carColor = (document.getElementById('swal-car-color') as HTMLInputElement).value.trim() || undefined;
-        const keepKeys = (document.getElementById('swal-keep-keys') as HTMLInputElement).checked;
-        const parkingComments = (document.getElementById('swal-comments') as HTMLTextAreaElement).value.trim() || undefined;
-        return { parkPlace, mileageKm, plateNo, carBrand, carModel, carColor, adults, keepKeys, parkingComments, files: [...modalSelectedFiles], checkinPayment };
-      },
-    }).then((result) => {
-      if (result.isConfirmed && result.value) {
-        const { parkPlace, files, checkinPayment: payment, ...extraFields } = result.value;
-        const actorName = this.userProfileService.getDisplayName() || undefined;
-        this.performStatusUpdate(booking, newStatusId, newStatusLabel, parkPlace, undefined, extraFields, () => {
-          if (payment) {
-            this.apiService.post<any>(`/bookings/${booking.id}/checkin-payment`, { ...payment, actorName }).subscribe({
-              next: (res: any) => {
-                const receiptId = res?.data?.receiptId;
-                if (receiptId) {
-                  Swal.fire({
-                    icon: 'success',
-                    title: 'Check-in payment recorded',
-                    text: 'Would you like to print the receipt?',
-                    confirmButtonText: 'Print Receipt',
-                    showDenyButton: true,
-                    denyButtonText: 'Close',
-                    denyButtonColor: '#6c757d',
-                  }).then(async (r) => {
-                    if (r.isConfirmed) {
-                      await this.printThermalReceipt(receiptId, booking.id);
-                    }
-                  }).then(() => this.generateAndShowCheckinReceipt(booking.id));
-                } else {
-                  this.generateAndShowCheckinReceipt(booking.id);
+    const { parkPlace, extraFields, files, checkinPayment: payment } = result;
+    const actorName = this.userProfileService.getDisplayName() || undefined;
+    this.performStatusUpdate(booking, newStatusId, newStatusLabel, parkPlace, undefined, extraFields, () => {
+      if (payment) {
+        this.apiService.post<any>(`/bookings/${booking.id}/checkin-payment`, { ...payment, actorName }).subscribe({
+          next: (res: any) => {
+            const receiptId = res?.data?.receiptId;
+            if (receiptId) {
+              Swal.fire({
+                icon: 'success',
+                title: 'Check-in payment recorded',
+                text: 'Would you like to print the receipt?',
+                confirmButtonText: 'Print Receipt',
+                showDenyButton: true,
+                denyButtonText: 'Close',
+                denyButtonColor: '#6c757d',
+              }).then(async (r) => {
+                if (r.isConfirmed) {
+                  await this.printThermalReceipt(receiptId, booking.id);
                 }
-              },
-              error: () => {
-                Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'Booking parked but check-in payment could not be recorded', showConfirmButton: false, timer: 4000, timerProgressBar: true });
-                this.generateAndShowCheckinReceipt(booking.id);
-              },
-            });
-          } else {
+              }).then(() => this.generateAndShowCheckinReceipt(booking.id));
+            } else {
+              this.generateAndShowCheckinReceipt(booking.id);
+            }
+          },
+          error: () => {
+            Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'Booking parked but check-in payment could not be recorded', showConfirmButton: false, timer: 4000, timerProgressBar: true });
             this.generateAndShowCheckinReceipt(booking.id);
-          }
+          },
         });
-        if (files.length > 0) {
-          this.uploadBookingImages(booking.id, files);
-        }
+      } else {
+        this.generateAndShowCheckinReceipt(booking.id);
       }
     });
+    if (files.length > 0) {
+      this.uploadBookingImages(booking.id, files);
+    }
   }
 
   private uploadBookingImages(bookingId: string, files: File[]): void {
@@ -1360,84 +980,6 @@ export class BookingsListComponent {
     });
   }
 
-  /** Absolute sanity ceiling before we even attempt to process a file — well above any real
-   *  camera photo, just guarding against something pathological. Actual sizing down to the
-   *  backend-friendly target happens in compressImageFile. */
-  private static readonly MAX_RAW_IMAGE_SIZE = 25 * 1024 * 1024;
-
-  private warnImageSkipped(message: string): void {
-    Swal.fire({
-      toast: true,
-      position: 'top-end',
-      icon: 'warning',
-      title: message,
-      showConfirmButton: false,
-      timer: 4000,
-      timerProgressBar: true,
-    });
-  }
-
-  private handleImageFiles(
-    newFiles: File[],
-    selectedFiles: File[],
-    fileSignatures: Set<string>,
-    previewContainer: HTMLElement,
-  ): void {
-    newFiles.forEach((file) => {
-      const signature = `${file.name}_${file.size}_${file.lastModified}`;
-      if (fileSignatures.has(signature)) return;
-
-      if (file.size > BookingsListComponent.MAX_RAW_IMAGE_SIZE) {
-        this.warnImageSkipped(`${file.name} is too large and was skipped`);
-        return;
-      }
-      // Some devices report camera captures with no MIME type at all — let compression
-      // attempt to decode it rather than rejecting on the MIME string alone.
-      if (file.type && !file.type.startsWith('image/')) {
-        this.warnImageSkipped(`${file.name} isn't a supported image and was skipped`);
-        return;
-      }
-
-      fileSignatures.add(signature);
-
-      compressImageFile(file).then((compressed) => {
-        if (!compressed) {
-          this.warnImageSkipped(`Could not process ${file.name} — unsupported photo format`);
-          return;
-        }
-
-        selectedFiles.push(compressed);
-
-        const previewUrl = URL.createObjectURL(compressed);
-        const wrapper = document.createElement('div');
-        wrapper.style.cssText =
-          'position: relative; width: 80px; height: 80px; border-radius: 8px; overflow: hidden; border: 1px solid #e5e7eb;';
-
-        const img = document.createElement('img');
-        img.src = previewUrl;
-        img.style.cssText = 'width: 100%; height: 100%; object-fit: cover;';
-
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.innerHTML = '&times;';
-        removeBtn.style.cssText =
-          'position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border-radius: 50%; background: rgba(0,0,0,0.6); color: white; border: none; cursor: pointer; font-size: 14px; line-height: 1; display: flex; align-items: center; justify-content: center; padding: 0;';
-        removeBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const idx = selectedFiles.indexOf(compressed);
-          if (idx > -1) selectedFiles.splice(idx, 1);
-          fileSignatures.delete(signature);
-          URL.revokeObjectURL(previewUrl);
-          wrapper.remove();
-        });
-
-        wrapper.appendChild(img);
-        wrapper.appendChild(removeBtn);
-        previewContainer.appendChild(wrapper);
-      });
-    });
-  }
-
   onRevertToCreated(booking: Booking): void {
     Swal.fire({
       title: 'Revert to Created',
@@ -1478,7 +1020,7 @@ export class BookingsListComponent {
     newStatusLabel: string,
     parkPlace?: string,
     applyExtraFee?: boolean,
-    extraFields?: { keepKeys?: boolean; mileageKm?: number; parkingComments?: string; plateNo?: string; carBrand?: string; carModel?: string; carColor?: string; adults?: number },
+    extraFields?: ParkExtraFields,
     onSuccess?: () => void,
   ): void {
     const actorName = this.userProfileService.getDisplayName() || undefined;

@@ -1,6 +1,12 @@
 import { prisma } from "../lib/prisma";
 import { normalizePlate } from "../lib/plate";
 import {
+  getVehicleNames,
+  validateVehicleIds,
+  vehicleColumnsSql,
+  vehicleJoinsSql,
+} from "./vehicles.service";
+import {
   getDayEndMinutes,
   buildDateFromCondition,
   buildDateToCondition,
@@ -68,6 +74,9 @@ interface BookingResponse {
   carBrand: string | null;
   carModel: string | null;
   carColor: string | null;
+  carBrandId: string | null;
+  carModelId: string | null;
+  carColorId: string | null;
   parkingType: string | null;
   parkingTypeId: string | null;
   adults: number | null;
@@ -298,9 +307,7 @@ export async function getBookings(params: GetBookingsParams): Promise<{
       b."phoneCodeId",
       pc."phoneCode" as "phoneCodeValue",
       b."plateNo",
-      b."carBrand",
-      b."carModel",
-      b."carColor",
+      ${vehicleColumnsSql("b")},
       b."parkingTypeId",
       pt.name as "parkingTypeName",
       b.adults,
@@ -336,6 +343,7 @@ export async function getBookings(params: GetBookingsParams): Promise<{
           COALESCE(b."dateTo", b."dateFrom") + COALESCE(b."timeTo", '23:59:59'::time)
       END AS "sortingDatetime"
     FROM bookings b
+    ${vehicleJoinsSql("b")}
     LEFT JOIN parking_types pt ON b."parkingTypeId" = pt.id
     LEFT JOIN booking_statuses bs ON b."bookingStatusId" = bs.id
     LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
@@ -363,6 +371,9 @@ export async function getBookings(params: GetBookingsParams): Promise<{
     carBrand: b.carBrand,
     carModel: b.carModel,
     carColor: b.carColor,
+    carBrandId: b.carBrandId,
+    carModelId: b.carModelId,
+    carColorId: b.carColorId,
     parkingType: b.parkingTypeName,
     parkingTypeId: b.parkingTypeId || null,
     adults: b.adults,
@@ -426,9 +437,7 @@ export async function getOverstayedBookings(): Promise<{ data: BookingResponse[]
       b."phoneCodeId",
       pc."phoneCode" as "phoneCodeValue",
       b."plateNo",
-      b."carBrand",
-      b."carModel",
-      b."carColor",
+      ${vehicleColumnsSql("b")},
       b."parkingTypeId",
       pt.name as "parkingTypeName",
       b.adults,
@@ -459,6 +468,7 @@ export async function getOverstayedBookings(): Promise<{ data: BookingResponse[]
       (SELECT url FROM booking_images bi WHERE bi."bookingId" = b.id ORDER BY bi.created_at ASC LIMIT 1) as "thumbnailUrl",
       COALESCE(b."dateTo", b."dateFrom") + COALESCE(b."timeTo", '23:59:59'::time) AS "sortingDatetime"
     FROM bookings b
+    ${vehicleJoinsSql("b")}
     LEFT JOIN parking_types pt ON b."parkingTypeId" = pt.id
     LEFT JOIN booking_statuses bs ON b."bookingStatusId" = bs.id
     LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
@@ -486,6 +496,9 @@ export async function getOverstayedBookings(): Promise<{ data: BookingResponse[]
     carBrand: b.carBrand,
     carModel: b.carModel,
     carColor: b.carColor,
+    carBrandId: b.carBrandId,
+    carModelId: b.carModelId,
+    carColorId: b.carColorId,
     parkingType: b.parkingTypeName,
     parkingTypeId: b.parkingTypeId || null,
     adults: b.adults,
@@ -546,9 +559,7 @@ export async function getBookingById(
       b.mobile,
       b."phoneCodeId",
       b."plateNo",
-      b."carBrand",
-      b."carModel",
-      b."carColor",
+      ${vehicleColumnsSql("b")},
       b."parkingTypeId",
       pt.name as "parkingTypeName",
       b.adults,
@@ -580,6 +591,7 @@ export async function getBookingById(
       b.estimated_arrival_time,
       (SELECT url FROM booking_images bi WHERE bi."bookingId" = b.id ORDER BY bi.created_at ASC LIMIT 1) as "thumbnailUrl"
     FROM bookings b
+    ${vehicleJoinsSql("b")}
     LEFT JOIN parking_types pt ON b."parkingTypeId" = pt.id
     LEFT JOIN booking_statuses bs ON b."bookingStatusId" = bs.id
     WHERE b.id = $1
@@ -605,6 +617,9 @@ export async function getBookingById(
     carBrand: b.carBrand,
     carModel: b.carModel,
     carColor: b.carColor,
+    carBrandId: b.carBrandId,
+    carModelId: b.carModelId,
+    carColorId: b.carColorId,
     parkingType: b.parkingTypeName || null,
     parkingTypeId: b.parkingTypeId || null,
     adults: b.adults,
@@ -673,9 +688,10 @@ interface CreateGuestBookingParams {
   phone: string;
   phoneCodeId?: string | null;
   licensePlate: string;
-  vehicleBrand: string;
-  vehicleModel: string;
-  vehicleColor: string;
+  /** Ids from the vehicle lists (validated here); all optional. */
+  vehicleBrandId?: string | null;
+  vehicleModelId?: string | null;
+  vehicleColorId?: string | null;
   flightNumber?: string | null;
   checkInDate: string;
   checkInTime: string;
@@ -723,6 +739,12 @@ export function derivePickUpOption(dropOffOption?: string | null): string | null
 export async function createGuestBooking(
   params: CreateGuestBookingParams,
 ): Promise<{ id: string; finalPrice: number | null }> {
+  const vehicle = await validateVehicleIds({
+    brandId: params.vehicleBrandId,
+    modelId: params.vehicleModelId,
+    colorId: params.vehicleColorId,
+  });
+
   if (params.checkOutDate) {
     const availability = await checkAvailability(
       params.checkInDate,
@@ -781,9 +803,7 @@ export async function createGuestBooking(
       mobile: params.phone,
       phoneCodeId: params.phoneCodeId || null,
       plateNo: normalizePlate(params.licensePlate),
-      carBrand: params.vehicleBrand || null,
-      carModel: params.vehicleModel,
-      carColor: params.vehicleColor,
+      ...vehicle,
       returnFlight: params.flightNumber || null,
       dateFrom: checkInDate,
       timeFrom: checkInTime,
@@ -810,6 +830,7 @@ export async function createGuestBooking(
 
   if (params.email) {
     console.log(`Sending guest booking confirmation email to: ${params.email}`);
+    const vehicleNames = await getVehicleNames(vehicle);
     getEmailDescription().then((emailDescription) => {
       sendBookingConfirmationEmail({
         email: params.email,
@@ -819,9 +840,9 @@ export async function createGuestBooking(
         checkOutDate: params.checkOutDate || undefined,
         checkOutTime: params.checkOutTime || undefined,
         licensePlate: params.licensePlate,
-        vehicleBrand: params.vehicleBrand,
-        vehicleModel: params.vehicleModel || undefined,
-        vehicleColor: params.vehicleColor || undefined,
+        vehicleBrand: vehicleNames.brand ?? undefined,
+        vehicleModel: vehicleNames.model ?? undefined,
+        vehicleColor: vehicleNames.color ?? undefined,
         parkingType: parkingType?.name || params.parkingTypeId,
         washService: params.washService || false,
         flightNumber: params.flightNumber || undefined,
@@ -848,6 +869,12 @@ export async function createGuestBooking(
 export async function createBooking(
   params: CreateBookingParams,
 ): Promise<{ id: string; finalPrice: number | null }> {
+  const vehicle = await validateVehicleIds({
+    brandId: params.vehicleBrandId,
+    modelId: params.vehicleModelId,
+    colorId: params.vehicleColorId,
+  });
+
   if (params.checkOutDate) {
     const availability = await checkAvailability(
       params.checkInDate,
@@ -912,9 +939,7 @@ export async function createBooking(
       mobile: params.phone,
       phoneCodeId: params.phoneCodeId || null,
       plateNo: normalizePlate(params.licensePlate),
-      carBrand: params.vehicleBrand || null,
-      carModel: params.vehicleModel,
-      carColor: params.vehicleColor,
+      ...vehicle,
       returnFlight: params.flightNumber || null,
       dateFrom: checkInDate,
       timeFrom: checkInTime,
@@ -943,6 +968,7 @@ export async function createBooking(
 
   if (params.email) {
     console.log(`Sending booking confirmation email to: ${params.email}`);
+    const vehicleNames = await getVehicleNames(vehicle);
     getEmailDescription().then((emailDescription) => {
       sendBookingConfirmationEmail({
         email: params.email,
@@ -952,9 +978,9 @@ export async function createBooking(
         checkOutDate: params.checkOutDate || undefined,
         checkOutTime: params.checkOutTime || undefined,
         licensePlate: params.licensePlate,
-        vehicleBrand: params.vehicleBrand,
-        vehicleModel: params.vehicleModel,
-        vehicleColor: params.vehicleColor,
+        vehicleBrand: vehicleNames.brand ?? undefined,
+        vehicleModel: vehicleNames.model ?? undefined,
+        vehicleColor: vehicleNames.color ?? undefined,
         parkingType: parkingType?.name || params.parkingTypeId,
         washService: params.washService || false,
         flightNumber: params.flightNumber || undefined,
@@ -985,9 +1011,10 @@ export interface UpdateBookingParams {
   phone?: string;
   phoneCodeId?: string | null;
   licensePlate?: string;
-  vehicleBrand?: string;
-  vehicleModel?: string;
-  vehicleColor?: string;
+  /** Vehicle list ids: undefined = unchanged, null = cleared. */
+  vehicleBrandId?: string | null;
+  vehicleModelId?: string | null;
+  vehicleColorId?: string | null;
   flightNumber?: string | null;
   checkInDate?: string;
   checkInTime?: string;
@@ -1001,6 +1028,24 @@ export interface UpdateBookingParams {
   deductedAmount?: number | null;
   discountPercentage?: number | null;
   isRegularUser?: boolean;
+}
+
+type VehicleIdParams = Pick<UpdateBookingParams, "vehicleBrandId" | "vehicleModelId" | "vehicleColorId">;
+
+function hasVehicleChange(params: VehicleIdParams): boolean {
+  return params.vehicleBrandId !== undefined || params.vehicleModelId !== undefined || params.vehicleColorId !== undefined;
+}
+
+/** The vehicle after an update: the sent ids, the stored ones for the fields not sent. */
+function mergeVehicleIds(
+  params: VehicleIdParams,
+  existing: { carBrandId: string | null; carModelId: string | null; carColorId: string | null },
+) {
+  return {
+    brandId: params.vehicleBrandId !== undefined ? params.vehicleBrandId : existing.carBrandId,
+    modelId: params.vehicleModelId !== undefined ? params.vehicleModelId : existing.carModelId,
+    colorId: params.vehicleColorId !== undefined ? params.vehicleColorId : existing.carColorId,
+  };
 }
 
 export async function updateBooking(
@@ -1046,9 +1091,9 @@ export async function updateBooking(
   if (params.phone !== undefined) updateData.mobile = params.phone;
   if (params.phoneCodeId !== undefined) updateData.phoneCodeId = params.phoneCodeId || null;
   if (params.licensePlate !== undefined) updateData.plateNo = normalizePlate(params.licensePlate);
-  if (params.vehicleBrand !== undefined) updateData.carBrand = params.vehicleBrand;
-  if (params.vehicleModel !== undefined) updateData.carModel = params.vehicleModel;
-  if (params.vehicleColor !== undefined) updateData.carColor = params.vehicleColor;
+  if (hasVehicleChange(params)) {
+    Object.assign(updateData, await validateVehicleIds(mergeVehicleIds(params, existingBooking)));
+  }
   if (params.flightNumber !== undefined) updateData.returnFlight = params.flightNumber;
   if (params.dropOffOption !== undefined) updateData.dropOffOption = params.dropOffOption;
   if (params.userId !== undefined) updateData.userId = params.userId;
@@ -1119,9 +1164,7 @@ export async function updateBooking(
     const checkInTime = params.checkInTime || (existingBooking.timeFrom ? existingBooking.timeFrom.toISOString().split("T")[1].substring(0, 5) : "12:00");
     const checkOutTime = params.checkOutTime !== undefined ? (params.checkOutTime || null) : (existingBooking.timeTo ? existingBooking.timeTo.toISOString().split("T")[1].substring(0, 5) : null);
     const licensePlate = params.licensePlate || existingBooking.plateNo || "";
-    const vehicleBrand = params.vehicleBrand || existingBooking.carBrand || "";
-    const vehicleModel = params.vehicleModel || existingBooking.carModel || undefined;
-    const vehicleColor = params.vehicleColor || existingBooking.carColor || undefined;
+    const vehicleNames = await getVehicleNames(updatedBooking);
     const flightNumber = params.flightNumber !== undefined ? params.flightNumber : existingBooking.returnFlight;
     const dropOffOption = params.dropOffOption !== undefined ? params.dropOffOption : existingBooking.dropOffOption;
     const pickUpOption = derivePickUpOption(dropOffOption);
@@ -1141,9 +1184,9 @@ export async function updateBooking(
         checkOutDate: checkOutDateStr || undefined,
         checkOutTime: checkOutTime || undefined,
         licensePlate,
-        vehicleBrand,
-        vehicleModel,
-        vehicleColor,
+        vehicleBrand: vehicleNames.brand ?? undefined,
+        vehicleModel: vehicleNames.model ?? undefined,
+        vehicleColor: vehicleNames.color ?? undefined,
         parkingType: parkingType?.name || parkingTypeId || "",
         washService: washService || false,
         flightNumber: flightNumber || undefined,
@@ -1188,9 +1231,10 @@ export interface StageBookingUpdateParams {
   phone?: string;
   phoneCodeId?: string | null;
   licensePlate?: string;
-  vehicleBrand?: string;
-  vehicleModel?: string;
-  vehicleColor?: string;
+  /** Vehicle list ids: undefined = unchanged, null = cleared. */
+  vehicleBrandId?: string | null;
+  vehicleModelId?: string | null;
+  vehicleColorId?: string | null;
   flightNumber?: string | null;
   checkInDate?: string;
   checkInTime?: string;
@@ -1212,6 +1256,9 @@ export async function stageBookingUpdate(
 
   const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
   if (!booking || booking.deleteflag !== 0) throw new Error('Booking not found');
+
+  // Reject bad vehicle ids now, before the customer pays (updateBooking checks them again when applying).
+  if (hasVehicleChange(params)) await validateVehicleIds(mergeVehicleIds(params, booking));
 
   let newFinalPrice = params.finalPrice ?? null;
   if (newFinalPrice === null || newFinalPrice <= 0) {
@@ -1393,9 +1440,7 @@ export async function getBookingsByUserId(userId: string): Promise<BookingRespon
       b.mobile,
       b."phoneCodeId",
       b."plateNo",
-      b."carBrand",
-      b."carModel",
-      b."carColor",
+      ${vehicleColumnsSql("b")},
       b."parkingTypeId",
       pt.name as "parkingTypeName",
       b.adults,
@@ -1425,6 +1470,7 @@ export async function getBookingsByUserId(userId: string): Promise<BookingRespon
       b.estimated_arrival_time,
       (SELECT url FROM booking_images bi WHERE bi."bookingId" = b.id ORDER BY bi.created_at ASC LIMIT 1) as "thumbnailUrl"
     FROM bookings b
+    ${vehicleJoinsSql("b")}
     LEFT JOIN parking_types pt ON b."parkingTypeId" = pt.id
     LEFT JOIN booking_statuses bs ON b."bookingStatusId" = bs.id
     WHERE b."userId" = $1 AND b.deleteflag = 0
@@ -1448,6 +1494,9 @@ export async function getBookingsByUserId(userId: string): Promise<BookingRespon
     carBrand: b.carBrand,
     carModel: b.carModel,
     carColor: b.carColor,
+    carBrandId: b.carBrandId,
+    carModelId: b.carModelId,
+    carColorId: b.carColorId,
     parkingType: b.parkingTypeName,
     parkingTypeId: b.parkingTypeId || null,
     adults: b.adults,
@@ -1491,10 +1540,16 @@ interface ParkExtraFields {
   mileageKm?: number;
   parkingComments?: string;
   plateNo?: string;
-  carBrand?: string;
-  carModel?: string;
-  carColor?: string;
+  /** Vehicle list ids, already checked with validateVehicleIds by the caller. */
+  carBrandId?: string | null;
+  carModelId?: string | null;
+  carColorId?: string | null;
   adults?: number;
+}
+
+/** Prisma relation write for an optional vehicle id (this update uses relation-style input). */
+function vehicleRelation(id: string | null) {
+  return id ? { connect: { id } } : { disconnect: true };
 }
 
 export async function updateBookingStatus(
@@ -1536,9 +1591,9 @@ export async function updateBookingStatus(
       if (extraFields.mileageKm !== undefined) updateData.mileageKm = extraFields.mileageKm;
       if (extraFields.parkingComments !== undefined) updateData.parkingComments = extraFields.parkingComments;
       if (extraFields.plateNo !== undefined) updateData.plateNo = normalizePlate(extraFields.plateNo);
-      if (extraFields.carBrand !== undefined) updateData.carBrand = extraFields.carBrand;
-      if (extraFields.carModel !== undefined) updateData.carModel = extraFields.carModel;
-      if (extraFields.carColor !== undefined) updateData.carColor = extraFields.carColor;
+      if (extraFields.carBrandId !== undefined) updateData.carBrand = vehicleRelation(extraFields.carBrandId);
+      if (extraFields.carModelId !== undefined) updateData.carModel = vehicleRelation(extraFields.carModelId);
+      if (extraFields.carColorId !== undefined) updateData.carColor = vehicleRelation(extraFields.carColorId);
       if (extraFields.adults !== undefined) updateData.adults = extraFields.adults;
     }
   }
@@ -1765,6 +1820,7 @@ export async function updateParkedBooking(
         })
       : null;
 
+    const vehicleNames = await getVehicleNames(existingBooking);
     console.log(`Sending parked booking update email to: ${emailToSend}`);
     getEmailDescription().then((emailDescription) => {
       sendBookingConfirmationEmail({
@@ -1775,9 +1831,9 @@ export async function updateParkedBooking(
         checkOutDate: checkOutDateStr,
         checkOutTime: checkOutTimeStr,
         licensePlate: existingBooking.plateNo || "",
-        vehicleBrand: existingBooking.carBrand || "",
-        vehicleModel: existingBooking.carModel || undefined,
-        vehicleColor: existingBooking.carColor || undefined,
+        vehicleBrand: vehicleNames.brand ?? undefined,
+        vehicleModel: vehicleNames.model ?? undefined,
+        vehicleColor: vehicleNames.color ?? undefined,
         parkingType: parkingType?.name || existingBooking.parkingTypeId || "",
         washService: (updateData.washService as boolean) ?? existingBooking.washService,
         flightNumber: resolvedFlightNumber || undefined,
@@ -2102,6 +2158,7 @@ async function createAndSendReceiptForInPersonPayment(
         select: { name: true },
       });
       const emailDescription = await getEmailDescription();
+      const vehicleNames = await getVehicleNames(booking);
       const checkInDate = booking.dateFrom.toISOString().split('T')[0];
       const checkInTime = booking.timeFrom
         ? (booking.timeFrom as Date).toISOString().split('T')[1].substring(0, 5)
@@ -2119,9 +2176,9 @@ async function createAndSendReceiptForInPersonPayment(
         checkOutDate,
         checkOutTime,
         licensePlate: booking.plateNo || '',
-        vehicleBrand: booking.carBrand || '',
-        vehicleModel: booking.carModel || undefined,
-        vehicleColor: booking.carColor || undefined,
+        vehicleBrand: vehicleNames.brand ?? undefined,
+        vehicleModel: vehicleNames.model ?? undefined,
+        vehicleColor: vehicleNames.color ?? undefined,
         parkingType: parkingType?.name || booking.parkingTypeId || '',
         washService: booking.washService || false,
         flightNumber: booking.returnFlight || undefined,
@@ -2354,6 +2411,7 @@ export async function generateAndStoreCheckinReceipt(bookingId: string): Promise
     include: {
       walleeTransactions: true,
       checkinTransactions: true,
+      carModel: { select: { name: true } },
     },
   });
 
@@ -2370,7 +2428,7 @@ export async function generateAndStoreCheckinReceipt(bookingId: string): Promise
     checkInDateTime,
     scheduledCheckOut: booking.dateTo ?? null,
     licensePlate: booking.plateNo ?? null,
-    carModel: booking.carModel ?? null,
+    carModel: booking.carModel?.name ?? null,
     adults: booking.adults ?? null,
     keepKeys: booking.keepKeys ?? null,
     totalPrice,
@@ -2487,7 +2545,7 @@ async function buildCheckinReceiptData(bookingId: string): Promise<CheckinReceip
 
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { walleeTransactions: true, checkinTransactions: true },
+    include: { walleeTransactions: true, checkinTransactions: true, carModel: { select: { name: true } } },
   });
 
   if (!booking || booking.deleteflag !== 0) return null;
@@ -2498,7 +2556,7 @@ async function buildCheckinReceiptData(bookingId: string): Promise<CheckinReceip
     checkInDateTime: booking.actualCheckIn ?? new Date(),
     scheduledCheckOut: booking.dateTo ?? null,
     licensePlate: booking.plateNo ?? null,
-    carModel: booking.carModel ?? null,
+    carModel: booking.carModel?.name ?? null,
     adults: booking.adults ?? null,
     keepKeys: booking.keepKeys ?? null,
     totalPrice: Number(booking.finalPrice ?? 0),

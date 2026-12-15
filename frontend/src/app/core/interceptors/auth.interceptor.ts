@@ -19,8 +19,10 @@ export const authInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, ne
   const isShiftsEndpoint = req.url.includes('/api/shifts');
   const isAuthPaymentEndpoint = req.url.includes('/api/payment/initiate-auth-pending') || req.url.includes('/api/payment/initiate-pending-update');
   const isPostRequest = req.method === 'POST';
+  // GET /api/vehicles (the brand/model/color lists) is public for guests; adding entries needs a login.
+  const isVehicleAddEndpoint = req.url.includes('/api/vehicles') && isPostRequest;
 
-  const shouldAttachToken = isUserEndpoint || isCarsEndpoint || isSettingsEndpoint || isDashboardEndpoint || isReportsEndpoint || isUploadEndpoint || isShiftsEndpoint || isAuthPaymentEndpoint || (isBookingsEndpoint && !(isGuestEndpoint && isPostRequest));
+  const shouldAttachToken = isUserEndpoint || isCarsEndpoint || isSettingsEndpoint || isDashboardEndpoint || isReportsEndpoint || isUploadEndpoint || isShiftsEndpoint || isAuthPaymentEndpoint || isVehicleAddEndpoint || (isBookingsEndpoint && !(isGuestEndpoint && isPostRequest));
   
   if (!shouldAttachToken) {
     return next(req);

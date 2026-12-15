@@ -18,6 +18,7 @@ import {
 } from '@ng-bootstrap/ng-bootstrap';
 import { ApiService } from '../../core/services/api.service';
 import { FormFieldErrorComponent } from '../../shared/components/form-field-error/form-field-error.component';
+import { VehicleSelectComponent } from '../../shared/components/vehicle-select/vehicle-select.component';
 import { UppercaseInputDirective } from '../../shared/directives/uppercase-input.directive';
 import { TimeInputComponent } from '../../shared/components/time-input/time-input.component';
 import { Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
@@ -40,6 +41,7 @@ import Swal from 'sweetalert2';
     NgbDatepickerModule,
     NgbDropdownModule,
     FormFieldErrorComponent,
+    VehicleSelectComponent,
     UppercaseInputDirective,
     TimeInputComponent,
   ],
@@ -102,9 +104,10 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       phoneCodeId: ['', Validators.required],
       phone: ['', [Validators.required, Validators.pattern(/^[0-9]{6,15}$/)]],
       licensePlate: ['', [Validators.minLength(2)]],
-      vehicleBrand: ['', [Validators.minLength(2)]],
-      vehicleModel: [''],
-      vehicleColor: [''],
+      // Vehicle list ids (all optional). Guests cannot add entries; they can pick OTHER.
+      vehicleBrandId: [null as string | null],
+      vehicleModelId: [null as string | null],
+      vehicleColorId: [null as string | null],
       flightNumber: [''],
       checkInDate: [defaultCheckIn, Validators.required],
       checkInTime: ['00:00', Validators.required],
@@ -494,9 +497,9 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       phoneCodeId: formValue.phoneCodeId,
       phone: formValue.phone.trim(),
       licensePlate: formValue.licensePlate?.trim(),
-      vehicleModel: formValue.vehicleModel?.trim(),
-      vehicleBrand: formValue.vehicleBrand?.trim(),
-      vehicleColor: formValue.vehicleColor?.trim(),
+      vehicleBrandId: formValue.vehicleBrandId || null,
+      vehicleModelId: formValue.vehicleModelId || null,
+      vehicleColorId: formValue.vehicleColorId || null,
       checkInDate: this.formatDateForApi(formValue.checkInDate),
       checkInTime: formValue.checkInTime,
       dropOffOption: formValue.dropOffOption,

@@ -17,6 +17,7 @@ import {
 } from '@angular/forms';
 import { NgbDropdownModule, NgbModalModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { FormFieldErrorComponent } from '../../shared/components/form-field-error/form-field-error.component';
+import { VehicleSelectComponent } from '../../shared/components/vehicle-select/vehicle-select.component';
 import { UppercaseInputDirective } from '../../shared/directives/uppercase-input.directive';
 import { ApiService } from '../../core/services/api.service';
 import { UserProfileService } from '../../core/services/user-profile.service';
@@ -37,6 +38,7 @@ import { PhoneCode } from '../../shared/models/phone-codes.model';
     NgbModalModule,
     FormFieldErrorComponent,
     UppercaseInputDirective,
+    VehicleSelectComponent,
   ],
   templateUrl: './user-profile.component.html',
   styleUrl: './user-profile.component.scss',
@@ -144,9 +146,9 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
 
   private initCarForm(): void {
     this.carForm = this.fb.group({
-      carBrand: ['', Validators.required],
-      carModel: ['', Validators.required],
-      carColor: ['', Validators.required],
+      carBrandId: [null as string | null, Validators.required],
+      carModelId: [null as string | null, Validators.required],
+      carColorId: [null as string | null, Validators.required],
       plateNo: ['', Validators.required],
     });
   }
@@ -703,9 +705,9 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
     this.editingCar = car || null;
     if (car) {
       this.carForm.patchValue({
-        carBrand: car.carBrand,
-        carModel: car.carModel,
-        carColor: car.carColor,
+        carBrandId: car.carBrandId,
+        carModelId: car.carModelId,
+        carColorId: car.carColorId,
         plateNo: car.plateNo,
       });
     } else {
@@ -806,7 +808,7 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
   deleteCar(car: Car): void {
     Swal.fire({
       title: 'Delete Car?',
-      text: `Are you sure you want to delete ${car.carBrand} ${car.carModel}?`,
+      text: `Are you sure you want to delete ${[car.carBrand, car.carModel].filter(Boolean).join(' ') || car.plateNo}?`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#dc3545',

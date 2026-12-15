@@ -40,9 +40,9 @@ model Booking {
   mobile       String?      @db.VarChar(20)
   phoneCodeId  String?      @db.Uuid
   plateNo      String?      @db.VarChar(10)
-  carBrand     String?      @db.VarChar(100)
-  carModel     String?      @db.VarChar(100)
-  carColor     String?      @db.VarChar(100)
+  carBrandId   String?      @db.Uuid
+  carModelId   String?      @db.Uuid
+  carColorId   String?      @db.Uuid
   parkingTypeId String?     @db.VarChar(25)
   adults       Int?
   washService  Boolean      @default(false)
@@ -72,6 +72,9 @@ model Booking {
   parkingType       ParkingType?       @relation(fields: [parkingTypeId], references: [id])
   phoneCode         PhoneCode?         @relation(fields: [phoneCodeId], references: [id])
   bookingStatus     BookingStatus?     @relation(fields: [bookingStatusId], references: [id])
+  carBrand          VehicleBrand?      @relation(fields: [carBrandId], references: [id])
+  carModel          VehicleModel?      @relation(fields: [carModelId], references: [id])
+  carColor          VehicleColor?      @relation(fields: [carColorId], references: [id])
   walleeTransactions     WalleeTransaction[]
   completionTransactions CompletionTransaction[]
   checkinTransactions    CheckinTransaction[]
@@ -208,14 +211,56 @@ model ReceiptLine {
 model Car {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String   @db.VarChar(255)
-  carBrand  String   @db.VarChar(100)
-  carModel  String   @db.VarChar(100)
-  carColor  String   @db.VarChar(100)
+  /** Nullable in the DB only because a few cars had junk values before the vehicle lists existed;
+   *  the API requires all three for new and edited cars. */
+  carBrandId String?  @db.Uuid
+  carModelId String?  @db.Uuid
+  carColorId String?  @db.Uuid
   plateNo   String   @db.VarChar(50)
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
+  carBrand  VehicleBrand? @relation(fields: [carBrandId], references: [id])
+  carModel  VehicleModel? @relation(fields: [carModelId], references: [id])
+  carColor  VehicleColor? @relation(fields: [carColorId], references: [id])
 
   @@map("cars")
+}
+
+/** Vehicle lists (replaced the free-text carBrand / carModel / carColor columns).
+ *  Names are stored uppercase (DB CHECK constraint) and are unique; OTHER is the guests' fallback
+ *  option (brand OTHER has the single model OTHER). Users other than guests can add entries. */
+model VehicleBrand {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String         @unique @db.VarChar(100)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  models    VehicleModel[]
+  bookings  Booking[]
+  cars      Car[]
+
+  @@map("vehicle_brands")
+}
+
+model VehicleModel {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  brandId   String       @map("brand_id") @db.Uuid
+  name      String       @db.VarChar(100)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  brand     VehicleBrand @relation(fields: [brandId], references: [id])
+  bookings  Booking[]
+  cars      Car[]
+
+  @@unique([brandId, name])
+  @@map("vehicle_models")
+}
+
+model VehicleColor {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String    @unique @db.VarChar(100)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  bookings  Booking[]
+  cars      Car[]
+
+  @@map("vehicle_colors")
 }
 
 /** Per-user UI preferences (e.g. the bookings table column layout), one JSON value per key.

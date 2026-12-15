@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { validateVehicleIds, VehicleIds, VehicleValidationError } from "../services/vehicles.service";
 import {
   getBookings,
   getOverstayedBookings,
@@ -285,9 +286,9 @@ export async function createGuestBooking(
       phone,
       phoneCodeId,
       licensePlate,
-      vehicleBrand,
-      vehicleModel,
-      vehicleColor,
+      vehicleBrandId,
+      vehicleModelId,
+      vehicleColorId,
       flightNumber,
       checkInDate,
       checkInTime,
@@ -334,9 +335,9 @@ export async function createGuestBooking(
       phone,
       phoneCodeId: phoneCodeId || null,
       licensePlate,
-      vehicleBrand,
-      vehicleModel: vehicleModel || null,
-      vehicleColor: vehicleColor || null,
+      vehicleBrandId: vehicleBrandId || null,
+      vehicleModelId: vehicleModelId || null,
+      vehicleColorId: vehicleColorId || null,
       flightNumber: flightNumber || null,
       checkInDate,
       checkInTime,
@@ -352,6 +353,10 @@ export async function createGuestBooking(
       data: result,
     });
   } catch (error) {
+    if (error instanceof VehicleValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     console.error("Error creating guest booking:", error);
     res.status(500).json({ error: "Internal server error" });
   }
@@ -370,9 +375,9 @@ export async function createBooking(
       phone,
       phoneCodeId,
       licensePlate,
-      vehicleBrand,
-      vehicleModel,
-      vehicleColor,
+      vehicleBrandId,
+      vehicleModelId,
+      vehicleColorId,
       flightNumber,
       checkInDate,
       checkInTime,
@@ -444,9 +449,9 @@ export async function createBooking(
       phone,
       phoneCodeId: phoneCodeId || null,
       licensePlate,
-      vehicleBrand,
-      vehicleModel: vehicleModel || null,
-      vehicleColor: vehicleColor || null,
+      vehicleBrandId: vehicleBrandId || null,
+      vehicleModelId: vehicleModelId || null,
+      vehicleColorId: vehicleColorId || null,
       flightNumber: flightNumber || null,
       checkInDate,
       checkInTime,
@@ -470,6 +475,10 @@ export async function createBooking(
       data: result,
     });
   } catch (error) {
+    if (error instanceof VehicleValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     console.error("Error creating booking:", error);
     res.status(500).json({ error: "Internal server error" });
   }
@@ -518,9 +527,9 @@ export async function updateBooking(
       phone,
       phoneCodeId,
       licensePlate,
-      vehicleBrand,
-      vehicleModel,
-      vehicleColor,
+      vehicleBrandId,
+      vehicleModelId,
+      vehicleColorId,
       flightNumber,
       checkInDate,
       checkInTime,
@@ -569,9 +578,9 @@ export async function updateBooking(
       phone,
       phoneCodeId: phoneCodeId ?? undefined,
       licensePlate,
-      vehicleBrand,
-      vehicleModel,
-      vehicleColor,
+      vehicleBrandId,
+      vehicleModelId,
+      vehicleColorId,
       flightNumber,
       checkInDate,
       checkInTime,
@@ -601,6 +610,10 @@ export async function updateBooking(
       data: result,
     });
   } catch (error) {
+    if (error instanceof VehicleValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     console.error("Error updating booking:", error);
     res.status(500).json({ error: "Internal server error" });
   }
@@ -624,9 +637,9 @@ export async function stageBookingUpdate(
       phone,
       phoneCodeId,
       licensePlate,
-      vehicleBrand,
-      vehicleModel,
-      vehicleColor,
+      vehicleBrandId,
+      vehicleModelId,
+      vehicleColorId,
       flightNumber,
       checkInDate,
       checkInTime,
@@ -662,9 +675,9 @@ export async function stageBookingUpdate(
       phone,
       phoneCodeId,
       licensePlate,
-      vehicleBrand,
-      vehicleModel,
-      vehicleColor,
+      vehicleBrandId,
+      vehicleModelId,
+      vehicleColorId,
       flightNumber,
       checkInDate,
       checkInTime,
@@ -680,6 +693,10 @@ export async function stageBookingUpdate(
 
     res.json({ success: true, data: result });
   } catch (error: any) {
+    if (error instanceof VehicleValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     console.error("Error staging booking update:", error);
     res.status(500).json({ error: error.message || "Internal server error" });
   }
@@ -790,7 +807,7 @@ export async function updateBookingStatus(
     }
 
     const { id } = req.params;
-    const { bookingStatusId, parkPlace, applyExtraFee, keepKeys, mileageKm, parkingComments, plateNo, carBrand, carModel, carColor, adults, actorName } = req.body;
+    const { bookingStatusId, parkPlace, applyExtraFee, keepKeys, mileageKm, parkingComments, plateNo, carBrandId, carModelId, carColorId, adults, actorName } = req.body;
 
     if (!isValidUUID(id)) {
       res.status(400).json({ error: "Invalid booking ID format" });
@@ -809,21 +826,28 @@ export async function updateBookingStatus(
 
     // Plate, brand and model are optional when booking, but every parked car must be identifiable:
     // each must come with the request or already be stored on the booking.
+    let vehicle: VehicleIds | undefined;
     if (bookingStatusId === 'bookingStatus_parked') {
-      const provided = (v: unknown) => typeof v === 'string' && v.trim() !== '';
-      const required: Array<[unknown, 'plateNo' | 'carBrand' | 'carModel', string]> = [
-        [plateNo, 'plateNo', 'Plate number'],
-        [carBrand, 'carBrand', 'Car brand'],
-        [carModel, 'carModel', 'Car model'],
-      ];
-      if (required.some(([value]) => !provided(value))) {
-        const booking = await getBookingById(id);
-        const missing = booking && required.find(([value, field]) => !provided(value) && !booking[field]);
-        if (missing) {
-          res.status(400).json({ error: `${missing[2]} is required when changing status to Parked` });
-          return;
-        }
+      const booking = await getBookingById(id);
+      if (!booking) {
+        res.status(404).json({ error: "Booking not found or invalid status" });
+        return;
       }
+      const hasPlate = typeof plateNo === 'string' && plateNo.trim() !== '';
+      if (!hasPlate && !booking.plateNo) {
+        res.status(400).json({ error: "Plate number is required when changing status to Parked" });
+        return;
+      }
+      const sent = carBrandId !== undefined || carModelId !== undefined || carColorId !== undefined;
+      vehicle = await validateVehicleIds(
+        {
+          brandId: carBrandId !== undefined ? carBrandId : booking.carBrandId,
+          modelId: carModelId !== undefined ? carModelId : booking.carModelId,
+          colorId: carColorId !== undefined ? carColorId : booking.carColorId,
+        },
+        { brand: true, model: true },
+      );
+      if (!sent) vehicle = undefined; // nothing to change
     }
 
     const result = await updateBookingStatusService(id, bookingStatusId, parkPlace, applyExtraFee, {
@@ -831,9 +855,7 @@ export async function updateBookingStatus(
       mileageKm,
       parkingComments,
       plateNo,
-      carBrand,
-      carModel,
-      carColor,
+      ...(vehicle ?? {}),
       adults,
     }, actorName);
 
@@ -851,6 +873,10 @@ export async function updateBookingStatus(
       data: result,
     });
   } catch (error) {
+    if (error instanceof VehicleValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     console.error("Error updating booking status:", error);
     res.status(500).json({ error: "Internal server error" });
   }

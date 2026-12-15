@@ -190,28 +190,27 @@
           <div class="form-row">
             <div class="form-group">
               <label for="vehicleBrand">Vehicle Brand</label>
-              <input
-                type="text"
-                id="vehicleBrand"
-                class="form-control"
-                [class.is-invalid]="hasError('vehicleBrand')"
-                formControlName="vehicleBrand"
-                placeholder="e.g., Toyota"
-              />
-              <app-form-field-error [control]="f['vehicleBrand']" fieldName="Vehicle Brand">
+              <app-vehicle-select
+                kind="brand"
+                inputId="vehicleBrand"
+                formControlName="vehicleBrandId"
+                [includeOther]="true"
+                [invalid]="hasError('vehicleBrandId')"
+              ></app-vehicle-select>
+              <app-form-field-error [control]="f['vehicleBrandId']" fieldName="Vehicle Brand">
               </app-form-field-error>
             </div>
             <div class="form-group">
               <label for="vehicleModel">Vehicle Model</label>
-              <input
-                type="text"
-                id="vehicleModel"
-                class="form-control"
-                [class.is-invalid]="hasError('vehicleModel')"
-                formControlName="vehicleModel"
-                placeholder="e.g., CH-R"
-              />
-              <app-form-field-error [control]="f['vehicleModel']" fieldName="Vehicle Model">
+              <app-vehicle-select
+                kind="model"
+                inputId="vehicleModel"
+                formControlName="vehicleModelId"
+                [brandId]="f['vehicleBrandId'].value"
+                [includeOther]="true"
+                [invalid]="hasError('vehicleModelId')"
+              ></app-vehicle-select>
+              <app-form-field-error [control]="f['vehicleModelId']" fieldName="Vehicle Model">
               </app-form-field-error>
             </div>
           </div>
@@ -232,15 +231,14 @@
             </div>
             <div class="form-group">
               <label for="vehicleColor">Vehicle Color</label>
-              <input
-                type="text"
-                id="vehicleColor"
-                class="form-control"
-                [class.is-invalid]="hasError('vehicleColor')"
-                formControlName="vehicleColor"
-                placeholder="e.g., Red"
-              />
-              <app-form-field-error [control]="f['vehicleColor']" fieldName="Vehicle Color">
+              <app-vehicle-select
+                kind="color"
+                inputId="vehicleColor"
+                formControlName="vehicleColorId"
+                [includeOther]="true"
+                [invalid]="hasError('vehicleColorId')"
+              ></app-vehicle-select>
+              <app-form-field-error [control]="f['vehicleColorId']" fieldName="Vehicle Color">
               </app-form-field-error>
             </div>
           </div>

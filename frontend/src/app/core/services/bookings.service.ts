@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Booking, BookingsResponse, BookingResponse, BookingImageInfo } from '../../shared/models/booking.model';
+import { Booking, BookingsResponse, BookingResponse, BookingImageInfo, ParkExtraFields } from '../../shared/models/booking.model';
 import { getApiBaseUrl } from '../utils/api-url.util';
 
 export interface BookingsQueryParams {
@@ -59,7 +59,7 @@ export class BookingsService {
     );
   }
 
-  updateBookingStatus(id: string, bookingStatusId: string, parkPlace?: string, applyExtraFee?: boolean, extraFields?: { keepKeys?: boolean; mileageKm?: number; parkingComments?: string; plateNo?: string; carBrand?: string; carModel?: string; carColor?: string; adults?: number }, actorName?: string): Observable<{ success: boolean; data: { id: string; bookingStatusId: string; bookingStatus: string; parkPlace?: string; actualCheckOut?: string; extraFee?: number } }> {
+  updateBookingStatus(id: string, bookingStatusId: string, parkPlace?: string, applyExtraFee?: boolean, extraFields?: ParkExtraFields, actorName?: string): Observable<{ success: boolean; data: { id: string; bookingStatusId: string; bookingStatus: string; parkPlace?: string; actualCheckOut?: string; extraFee?: number } }> {
     const body: Record<string, any> = { bookingStatusId };
     if (parkPlace) {
       body['parkPlace'] = parkPlace;

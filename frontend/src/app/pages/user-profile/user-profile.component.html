@@ -822,7 +822,7 @@
                 <div class="car-card">
                   <div class="car-header">
                     <div class="car-title">
-                      <h4>{{ car.carBrand }} {{ car.carModel }}</h4>
+                      <h4>{{ car.carBrand || '-' }} {{ car.carModel || '' }}</h4>
                       <span class="plate-badge">{{ car.plateNo }}</span>
                     </div>
                     <div class="car-actions">
@@ -867,7 +867,7 @@
                   <div class="car-details">
                     <div class="detail-item">
                       <span class="detail-label">Color</span>
-                      <span class="detail-value">{{ car.carColor }}</span>
+                      <span class="detail-value">{{ car.carColor || '-' }}</span>
                     </div>
                   </div>
                 </div>
@@ -904,32 +904,33 @@
     <form [formGroup]="carForm">
       <div class="form-group">
         <label for="carBrand">Vehicle Brand *</label>
-        <input
-          type="text"
-          id="carBrand"
-          class="form-control"
-          [class.is-invalid]="hasCarError('carBrand')"
-          formControlName="carBrand"
-          placeholder="e.g. Toyota"
-        />
+        <app-vehicle-select
+          kind="brand"
+          inputId="carBrand"
+          formControlName="carBrandId"
+          [allowAdd]="true"
+          [clearable]="false"
+          [invalid]="hasCarError('carBrandId')"
+        ></app-vehicle-select>
         <app-form-field-error
-          [control]="cf['carBrand']"
+          [control]="cf['carBrandId']"
           fieldName="Car brand"
         ></app-form-field-error>
       </div>
 
       <div class="form-group">
         <label for="carModel">Vehicle Model *</label>
-        <input
-          type="text"
-          id="carModel"
-          class="form-control"
-          [class.is-invalid]="hasCarError('carModel')"
-          formControlName="carModel"
-          placeholder="e.g. Camry"
-        />
+        <app-vehicle-select
+          kind="model"
+          inputId="carModel"
+          formControlName="carModelId"
+          [brandId]="carForm.value.carBrandId"
+          [allowAdd]="true"
+          [clearable]="false"
+          [invalid]="hasCarError('carModelId')"
+        ></app-vehicle-select>
         <app-form-field-error
-          [control]="cf['carModel']"
+          [control]="cf['carModelId']"
           fieldName="Car model"
         ></app-form-field-error>
       </div>
@@ -952,16 +953,16 @@
 
       <div class="form-group">
         <label for="carColor">Vehicle Color *</label>
-        <input
-          type="text"
-          id="carColor"
-          class="form-control"
-          [class.is-invalid]="hasCarError('carColor')"
-          formControlName="carColor"
-          placeholder="e.g. Silver"
-        />
+        <app-vehicle-select
+          kind="color"
+          inputId="carColor"
+          formControlName="carColorId"
+          [allowAdd]="true"
+          [clearable]="false"
+          [invalid]="hasCarError('carColorId')"
+        ></app-vehicle-select>
         <app-form-field-error
-          [control]="cf['carColor']"
+          [control]="cf['carColorId']"
           fieldName="Car color"
         ></app-form-field-error>
       </div>
