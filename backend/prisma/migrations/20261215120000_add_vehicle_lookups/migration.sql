@@ -636,7 +636,10 @@ INSERT INTO "_vehicle_map" VALUES
   ('VW', 'VW', 'VOLKSWAGEN', NULL),
   ('VW', 'VW TIGUAN', 'VOLKSWAGEN', 'TIGUAN'),
   ('VX', 'POLO', 'VOLKSWAGEN', 'POLO'),
-  ('WWWW', '', NULL, NULL);
+  ('WWWW', '', NULL, NULL),
+  ('MINI COOPER', '', 'MINI', NULL),
+  ('MINI COOPER', 'COUNTRYMAN', 'MINI', 'COUNTRYMAN'),
+  ('NISSAN', 'ENOTE', 'NISSAN', 'NOTE');
 
 CREATE TEMP TABLE "_color_map" (raw_color TEXT NOT NULL, color TEXT);
 INSERT INTO "_color_map" VALUES

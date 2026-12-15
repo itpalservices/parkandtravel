@@ -1,7 +1,7 @@
 {
  "_readme": [
   "Reviewed mapping of the old free-text vehicle values to the vehicle_brands / vehicle_models / vehicle_colors lists.",
-  "Source: vehicle-mapping-draft.xlsx as reviewed by the business on 2026-12-15 (plus 3 agreed fixes: Range Rover rows, Discovery, Prado).",
+  "Source: vehicle-mapping-draft.xlsx as reviewed by the business on 2026-12-15 (plus 3 agreed fixes: Range Rover rows, Discovery, Prado; and on 2026-12-16 3 values found in production: MINI COOPER -> MINI, MINI COOPER/COUNTRYMAN -> MINI/COUNTRYMAN, NISSAN/ENOTE -> NISSAN/NOTE).",
   "rawBrand/rawModel/rawColor are NORMALIZED raw values: Greek look-alike capitals -> Latin, uppercase, whitespace collapsed, trimmed.",
   "brand/model/color = the list value it becomes (null = store nothing).",
   "Used by src/scripts/generate-vehicle-lookup-migration.ts to write the migration SQL."
@@ -2244,6 +2244,24 @@
    "rawModel": "",
    "brand": null,
    "model": null
+  },
+  {
+   "rawBrand": "MINI COOPER",
+   "rawModel": "",
+   "brand": "MINI",
+   "model": null
+  },
+  {
+   "rawBrand": "MINI COOPER",
+   "rawModel": "COUNTRYMAN",
+   "brand": "MINI",
+   "model": "COUNTRYMAN"
+  },
+  {
+   "rawBrand": "NISSAN",
+   "rawModel": "ENOTE",
+   "brand": "NISSAN",
+   "model": "NOTE"
   }
  ],
  "colors": [
