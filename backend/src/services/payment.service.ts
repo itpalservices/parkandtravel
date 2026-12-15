@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma';
+import { Prisma } from '../generated/prisma';
 import { normalizePlate } from '../lib/plate';
 import { getVehicleNames, resolveLegacyVehicleText, validateVehicleIds, VehicleIds } from './vehicles.service';
 import {
@@ -247,6 +248,73 @@ function checkReceiptMatchesCharge(
   }
 }
 
+/** True for a unique-constraint violation (Prisma P2002, or Postgres 23505 coming through the driver). */
+function isUniqueViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string; originalCode?: string }; message?: string } | null;
+  return (
+    e?.code === 'P2002' ||
+    e?.code === '23505' ||
+    e?.cause?.code === '23505' ||
+    e?.cause?.originalCode === '23505' ||
+    /unique constraint/i.test(e?.message ?? '')
+  );
+}
+
+/** The booking a Wallee payment is already recorded on, or null when it is not recorded yet. */
+async function bookingIdForWalleePayment(wlTransactionId: number): Promise<string | null> {
+  const row = await prisma.walleeTransaction.findUnique({
+    where: { id: BigInt(wlTransactionId) },
+    select: { bookingId: true },
+  });
+  return row?.bookingId ?? null;
+}
+
+/**
+ * Runs `work` and records the Wallee payment in ONE database transaction, so each payment is
+ * processed exactly once.
+ *
+ * Several requests arrive at the same moment for one payment: Wallee sends a webhook for each state
+ * (AUTHORIZED, FULFILL, COMPLETED) and the customer's browser checks the payment when it comes back.
+ * The payment id is unique in wallee_transactions, so only the first request can record it; the
+ * others wait for it inside the database, are refused, and everything their `work` did (e.g. creating
+ * a booking) is rolled back. Those get null: the payment was already processed by the first one.
+ *
+ * Keep `work` to quick database writes: the receipt, PDF and email come after, only for the winner.
+ */
+async function recordWalleePaymentOnce<T>(
+  wlTransactionId: number,
+  work: (tx: Prisma.TransactionClient) => Promise<{ value: T; bookingId: string; amount: number }>,
+): Promise<T | null> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const { value, bookingId, amount } = await work(tx);
+      await tx.walleeTransaction.create({ data: { id: BigInt(wlTransactionId), amount, bookingId } });
+      return value;
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) return null;
+    throw err;
+  }
+}
+
+/**
+ * Marks a pending reservation as turned into `bookingId`. Done right after the booking is created:
+ * the customer's browser may already have removed the pending row (it does once it has the booking),
+ * which is fine, so a missing row is not an error.
+ */
+async function markPendingProcessed(pendingId: string, formData: object, bookingId: string): Promise<void> {
+  await prisma.pendingBooking
+    .updateMany({ where: { id: pendingId }, data: { formData: { ...formData, processedBookingId: bookingId } } })
+    .catch((err) => console.error(`Failed to mark pending ${pendingId} as processed:`, err));
+}
+
+/** For a request that lost the race: the booking the first request recorded the payment on. */
+async function requireBookingIdForWalleePayment(wlTransactionId: number): Promise<string> {
+  const bookingId = await bookingIdForWalleePayment(wlTransactionId);
+  if (!bookingId) throw new Error(`Wallee payment ${wlTransactionId} was reported as recorded but was not found`);
+  return bookingId;
+}
+
 async function createBookingFromPending(
   pending: { id: string; wlTransactionId: bigint | null; formData: any },
   wlTransactionId: number
@@ -256,6 +324,8 @@ async function createBookingFromPending(
   if (formData.processedBookingId) {
     return formData.processedBookingId;
   }
+  const alreadyProcessed = await bookingIdForWalleePayment(wlTransactionId);
+  if (alreadyProcessed) return alreadyProcessed;
 
   const { name, surname } = parseName(formData.fullName);
   const vehicle = await vehicleIdsFromForm(formData);
@@ -271,46 +341,44 @@ async function createBookingFromPending(
     ? formData.chargedAmount
     : calculateFinalPrice(formData, priceSettings);
 
-  const booking = await prisma.booking.create({
-    data: {
-      name,
-      surname,
-      email: formData.email,
-      mobile: formData.phone,
-      phoneCodeId: formData.phoneCodeId || null,
-      plateNo: normalizePlate(formData.licensePlate),
-      ...vehicle,
-      returnFlight: formData.flightNumber || null,
-      dateFrom: checkInDate,
-      timeFrom: checkInTime,
-      dateTo: checkOutDate,
-      timeTo: checkOutTime,
-      parkingTypeId: formData.parkingTypeId,
-      washService: formData.washService || false,
-      finalPrice: finalPrice,
-      dropOffOption: formData.dropOffOption || null,
-      pickUpOption: derivePickUpOption(formData.dropOffOption),
-      deleteflag: 0,
-    },
+  // Booking + payment record in one transaction: only one request per payment gets through.
+  const booking = await recordWalleePaymentOnce(wlTransactionId, async (tx) => {
+    const created = await tx.booking.create({
+      data: {
+        name,
+        surname,
+        email: formData.email,
+        mobile: formData.phone,
+        phoneCodeId: formData.phoneCodeId || null,
+        plateNo: normalizePlate(formData.licensePlate),
+        ...vehicle,
+        returnFlight: formData.flightNumber || null,
+        dateFrom: checkInDate,
+        timeFrom: checkInTime,
+        dateTo: checkOutDate,
+        timeTo: checkOutTime,
+        parkingTypeId: formData.parkingTypeId,
+        washService: formData.washService || false,
+        finalPrice: finalPrice,
+        dropOffOption: formData.dropOffOption || null,
+        pickUpOption: derivePickUpOption(formData.dropOffOption),
+        deleteflag: 0,
+      },
+    });
+    const reference = formatBookingReference(created.bookingSeq, created.dateFrom);
+    await tx.booking.update({ where: { id: created.id }, data: { bookingReference: reference } });
+    return { value: { id: created.id, bookingReference: reference }, bookingId: created.id, amount: finalPrice ?? 0 };
   });
-
-  const bookingReference = formatBookingReference(booking.bookingSeq, booking.dateFrom);
-  await prisma.booking.update({
-    where: { id: booking.id },
-    data: { bookingReference },
-  });
+  if (!booking) {
+    console.log(`Pending ${pending.id}: Wallee payment ${wlTransactionId} already processed by another request`);
+    return requireBookingIdForWalleePayment(wlTransactionId);
+  }
+  const bookingReference = booking.bookingReference;
+  await markPendingProcessed(pending.id, formData, booking.id);
 
   let pdfBuffer: Buffer | undefined;
 
   if (finalPrice !== null) {
-    await prisma.walleeTransaction.create({
-      data: {
-        id: BigInt(wlTransactionId),
-        amount: finalPrice,
-        bookingId: booking.id,
-      },
-    }).catch((err) => console.error('Failed to record wallee_transaction for pending booking:', err));
-
     const receiptLines = buildLinesForNewBooking(
       {
         dateFrom: checkInDate,
@@ -345,12 +413,6 @@ async function createBookingFromPending(
       }
     }
   }
-
-  const updatedFormData = { ...formData, processedBookingId: booking.id };
-  await prisma.pendingBooking.update({
-    where: { id: pending.id },
-    data: { formData: updatedFormData },
-  });
 
   const parkingType = await prisma.parkingType.findUnique({
     where: { id: formData.parkingTypeId },
@@ -397,6 +459,8 @@ async function createBookingFromAuthPending(
   if (formData.processedBookingId) {
     return formData.processedBookingId;
   }
+  const alreadyProcessed = await bookingIdForWalleePayment(wlTransactionId);
+  if (alreadyProcessed) return alreadyProcessed;
 
   const { name, surname } = parseName(formData.fullName);
   const vehicle = await vehicleIdsFromForm(formData);
@@ -406,44 +470,42 @@ async function createBookingFromAuthPending(
   const checkOutTime = formData.checkOutTime ? parseTimeToDate(formData.checkOutTime) : null;
   const finalPrice = formData.finalPrice;
 
-  const booking = await prisma.booking.create({
-    data: {
-      userId: formData.userId || null,
-      name,
-      surname,
-      email: formData.email,
-      mobile: formData.phone,
-      phoneCodeId: formData.phoneCodeId || null,
-      plateNo: normalizePlate(formData.licensePlate),
-      ...vehicle,
-      returnFlight: formData.flightNumber || null,
-      dateFrom: checkInDate,
-      timeFrom: checkInTime,
-      dateTo: checkOutDate,
-      timeTo: checkOutTime,
-      parkingTypeId: formData.parkingTypeId,
-      washService: formData.washService || false,
-      finalPrice,
-      discountPercentage: formData.discountPercentage ?? null,
-      dropOffOption: formData.dropOffOption || null,
-      pickUpOption: derivePickUpOption(formData.dropOffOption),
-      deleteflag: 0,
-    },
+  // Booking + payment record in one transaction: only one request per payment gets through.
+  const booking = await recordWalleePaymentOnce(wlTransactionId, async (tx) => {
+    const created = await tx.booking.create({
+      data: {
+        userId: formData.userId || null,
+        name,
+        surname,
+        email: formData.email,
+        mobile: formData.phone,
+        phoneCodeId: formData.phoneCodeId || null,
+        plateNo: normalizePlate(formData.licensePlate),
+        ...vehicle,
+        returnFlight: formData.flightNumber || null,
+        dateFrom: checkInDate,
+        timeFrom: checkInTime,
+        dateTo: checkOutDate,
+        timeTo: checkOutTime,
+        parkingTypeId: formData.parkingTypeId,
+        washService: formData.washService || false,
+        finalPrice,
+        discountPercentage: formData.discountPercentage ?? null,
+        dropOffOption: formData.dropOffOption || null,
+        pickUpOption: derivePickUpOption(formData.dropOffOption),
+        deleteflag: 0,
+      },
+    });
+    const reference = formatBookingReference(created.bookingSeq, created.dateFrom);
+    await tx.booking.update({ where: { id: created.id }, data: { bookingReference: reference } });
+    return { value: { id: created.id, bookingReference: reference }, bookingId: created.id, amount: Number(finalPrice ?? 0) };
   });
-
-  const authBookingReference = formatBookingReference(booking.bookingSeq, booking.dateFrom);
-  await prisma.booking.update({
-    where: { id: booking.id },
-    data: { bookingReference: authBookingReference },
-  });
-
-  await prisma.walleeTransaction.create({
-    data: {
-      id: BigInt(wlTransactionId),
-      amount: finalPrice,
-      bookingId: booking.id,
-    },
-  }).catch((err) => console.error('Failed to record wallee_transaction for auth_pending booking:', err));
+  if (!booking) {
+    console.log(`Auth pending ${pending.id}: Wallee payment ${wlTransactionId} already processed by another request`);
+    return requireBookingIdForWalleePayment(wlTransactionId);
+  }
+  const authBookingReference = booking.bookingReference;
+  await markPendingProcessed(pending.id, formData, booking.id);
 
   const authPriceSettings = await getPriceSettings();
   const authReceiptLines = buildLinesForNewBooking(
@@ -480,12 +542,6 @@ async function createBookingFromAuthPending(
       authPdfBuffer = undefined;
     }
   }
-
-  const updatedFormData = { ...formData, processedBookingId: booking.id };
-  await prisma.pendingBooking.update({
-    where: { id: pending.id },
-    data: { formData: updatedFormData },
-  });
 
   const parkingType = await prisma.parkingType.findUnique({
     where: { id: formData.parkingTypeId },
@@ -704,6 +760,8 @@ async function applyPendingBookingUpdate(pending: { id: string; formData: any },
   if (formData.processedBookingId) {
     return formData.processedBookingId;
   }
+  // This payment was already applied (by another request for the same payment).
+  if (await bookingIdForWalleePayment(wlTransactionId)) return bookingId;
 
   const oldBooking = await prisma.booking.findUnique({ where: { id: bookingId } });
 
@@ -748,76 +806,73 @@ async function applyPendingBookingUpdate(pending: { id: string; formData: any },
   if (formData.checkOutTime !== undefined) updateData.timeTo = formData.checkOutTime ? parseTimeToDate(formData.checkOutTime) : null;
   if (newFinalPrice !== undefined) updateData.finalPrice = newFinalPrice;
 
-  await prisma.booking.update({ where: { id: bookingId }, data: updateData });
+  // The change + payment record in one transaction: only one request per payment applies it.
+  const applied = await recordWalleePaymentOnce(wlTransactionId, async (tx) => {
+    await tx.booking.update({ where: { id: bookingId }, data: updateData });
+    return { value: true, bookingId, amount: differenceAmount };
+  });
+  if (!applied) {
+    console.log(`Pending update ${pending.id}: Wallee payment ${wlTransactionId} already processed by another request`);
+    return bookingId;
+  }
 
-  const existing = await prisma.walleeTransaction.findUnique({ where: { id: BigInt(wlTransactionId) } });
-  if (!existing) {
-    await prisma.walleeTransaction.create({
-      data: {
-        id: BigInt(wlTransactionId),
-        amount: differenceAmount,
-        bookingId,
-      },
-    }).catch((err) => console.error('Failed to record wallee_transaction for pending update:', err));
+  let updatePdfBuffer: Buffer | undefined;
+  if (oldBooking) {
+    const updatePriceSettings = await getPriceSettings();
 
-    if (oldBooking) {
-      const updatePriceSettings = await getPriceSettings();
+    const existingReceiptLines = await prisma.receiptLine.findMany({
+      where: { receipt: { bookingId } },
+      select: { lineType: true },
+    });
+    const alreadyChargedTypes = new Set(existingReceiptLines.map((l) => l.lineType));
 
-      const existingReceiptLines = await prisma.receiptLine.findMany({
-        where: { receipt: { bookingId } },
-        select: { lineType: true },
-      });
-      const alreadyChargedTypes = new Set(existingReceiptLines.map((l) => l.lineType));
+    const oldState: BookingPricingState = {
+      dateFrom: oldBooking.dateFrom,
+      dateTo: oldBooking.dateTo,
+      parkingTypeId: oldBooking.parkingTypeId,
+      washService: oldBooking.washService,
+      dropOffOption: oldBooking.dropOffOption as string | null,
+    };
+    const newState: BookingPricingState = {
+      dateFrom: formData.checkInDate ? new Date(formData.checkInDate + 'T12:00:00Z') : oldBooking.dateFrom,
+      dateTo: formData.checkOutDate !== undefined
+        ? (formData.checkOutDate ? new Date(formData.checkOutDate + 'T12:00:00Z') : null)
+        : oldBooking.dateTo,
+      parkingTypeId: formData.parkingTypeId ?? oldBooking.parkingTypeId,
+      washService: formData.washService !== undefined ? formData.washService : oldBooking.washService,
+      dropOffOption: resolvedDropOffOption,
+    };
+    const updateReceiptLines = buildLinesForBookingUpdate(oldState, newState, updatePriceSettings, alreadyChargedTypes);
 
-      const oldState: BookingPricingState = {
-        dateFrom: oldBooking.dateFrom,
-        dateTo: oldBooking.dateTo,
-        parkingTypeId: oldBooking.parkingTypeId,
-        washService: oldBooking.washService,
-        dropOffOption: oldBooking.dropOffOption as string | null,
-      };
-      const newState: BookingPricingState = {
-        dateFrom: formData.checkInDate ? new Date(formData.checkInDate + 'T12:00:00Z') : oldBooking.dateFrom,
-        dateTo: formData.checkOutDate !== undefined
-          ? (formData.checkOutDate ? new Date(formData.checkOutDate + 'T12:00:00Z') : null)
-          : oldBooking.dateTo,
-        parkingTypeId: formData.parkingTypeId ?? oldBooking.parkingTypeId,
-        washService: formData.washService !== undefined ? formData.washService : oldBooking.washService,
-        dropOffOption: resolvedDropOffOption,
-      };
-      const updateReceiptLines = buildLinesForBookingUpdate(oldState, newState, updatePriceSettings, alreadyChargedTypes);
+    const updateReceipt = await createReceipt({ bookingId, transactionId: wlTransactionId, lines: updateReceiptLines, discountPercentage: formData.discountPercentage ?? null })
+      .catch((err) => { console.error('Failed to create receipt for pending update:', err); return null; });
+    checkReceiptMatchesCharge(updateReceipt, differenceAmount, `booking update ${bookingId}`);
 
-      const updateReceipt = await createReceipt({ bookingId, transactionId: wlTransactionId, lines: updateReceiptLines, discountPercentage: formData.discountPercentage ?? null })
-        .catch((err) => { console.error('Failed to create receipt for pending update:', err); return null; });
-      checkReceiptMatchesCharge(updateReceipt, differenceAmount, `booking update ${bookingId}`);
-
-      if (updateReceipt) {
-        try {
-          const updatedBookingForPdf = await prisma.booking.findUnique({ where: { id: bookingId }, select: { name: true, surname: true, bookingReference: true } });
-          const customerName = updatedBookingForPdf
-            ? `${updatedBookingForPdf.name} ${updatedBookingForPdf.surname}`.trim()
-            : bookingId;
-          const updatePdfBuffer = await generateReceiptPdf({
-            receiptNumber: updateReceipt.receiptNumber,
-            receiptDate: updateReceipt.createdAt,
-            bookingReference: updatedBookingForPdf?.bookingReference || bookingId,
-            customerName,
-            totalAmount: updateReceipt.totalAmount,
-            discount: updateReceipt.discount,
-            lines: updateReceipt.lines,
-          });
-          const s3Key = await uploadPdfToS3(bookingId, updatePdfBuffer, updateReceipt.receiptNumber);
-          await prisma.receiptHeader.update({ where: { id: updateReceipt.id }, data: { pdfKey: s3Key } });
-          await sendPaidConfirmationEmailForBooking(bookingId, updatePdfBuffer);
-          return bookingId;
-        } catch (err) {
-          console.error('Failed to generate/upload receipt PDF for pending update:', err);
-        }
+    if (updateReceipt) {
+      try {
+        const updatedBookingForPdf = await prisma.booking.findUnique({ where: { id: bookingId }, select: { name: true, surname: true, bookingReference: true } });
+        const customerName = updatedBookingForPdf
+          ? `${updatedBookingForPdf.name} ${updatedBookingForPdf.surname}`.trim()
+          : bookingId;
+        const pdf = await generateReceiptPdf({
+          receiptNumber: updateReceipt.receiptNumber,
+          receiptDate: updateReceipt.createdAt,
+          bookingReference: updatedBookingForPdf?.bookingReference || bookingId,
+          customerName,
+          totalAmount: updateReceipt.totalAmount,
+          discount: updateReceipt.discount,
+          lines: updateReceipt.lines,
+        });
+        const s3Key = await uploadPdfToS3(bookingId, pdf, updateReceipt.receiptNumber);
+        await prisma.receiptHeader.update({ where: { id: updateReceipt.id }, data: { pdfKey: s3Key } });
+        updatePdfBuffer = pdf;
+      } catch (err) {
+        console.error('Failed to generate/upload receipt PDF for pending update:', err);
       }
     }
   }
 
-  await sendPaidConfirmationEmailForBooking(bookingId);
+  await sendPaidConfirmationEmailForBooking(bookingId, updatePdfBuffer);
 
   await prisma.pendingBooking.update({
     where: { id: pending.id },
@@ -998,20 +1053,12 @@ async function handleBookingPaymentSuccess(merchantReference: string, wlTransact
     return;
   }
 
-  const existing = await prisma.walleeTransaction.findUnique({ where: { id: BigInt(wlTransactionId) } });
-  if (existing) {
+  const amount = booking.finalPrice ? Number(booking.finalPrice) : 0;
+  const recorded = await recordWalleePaymentOnce(wlTransactionId, async () => ({ value: true, bookingId, amount }));
+  if (!recorded) {
     console.log(`Webhook: wallee transaction ${wlTransactionId} already recorded, skipping`);
     return;
   }
-
-  const amount = booking.finalPrice ? Number(booking.finalPrice) : 0;
-  await prisma.walleeTransaction.create({
-    data: {
-      id: BigInt(wlTransactionId),
-      amount,
-      bookingId,
-    },
-  });
   console.log(`Webhook: wallee_transaction ${wlTransactionId} recorded for booking ${bookingId}`);
 
   const pdfBuffer = await createReceiptForBookingPayment(booking, wlTransactionId, amount);
@@ -1193,15 +1240,12 @@ export async function verifyAndFinalizePayment(ref: string): Promise<{
     console.log(`verify: booking ${bookingId} wlTxId=${wlTxId} state=${state}`);
 
     if (WALLEE_SUCCESS_STATES.includes(state)) {
-      const existing = await prisma.walleeTransaction.findUnique({ where: { id: BigInt(wlTxId) } });
-      if (!existing) {
-        const amount = transaction.authorizationAmount
-          ? Number(transaction.authorizationAmount)
-          : (finalPrice ?? 0);
-        await prisma.walleeTransaction.create({
-          data: { id: BigInt(wlTxId), amount, bookingId },
-        }).catch((err) => console.error('Failed to record wallee_transaction on verify:', err));
-
+      const amount = transaction.authorizationAmount
+        ? Number(transaction.authorizationAmount)
+        : (finalPrice ?? 0);
+      // Only the request that records this payment creates the receipt and sends the email.
+      const recorded = await recordWalleePaymentOnce(Number(wlTxId), async () => ({ value: true, bookingId, amount }));
+      if (recorded) {
         const pdfBuffer = await createReceiptForBookingPayment(booking, Number(wlTxId), amount);
         await sendPaidConfirmationEmailForBooking(bookingId, pdfBuffer);
       }
