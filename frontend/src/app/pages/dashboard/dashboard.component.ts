@@ -2,9 +2,10 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { Subscription } from 'rxjs';
 import { DateRangePickerComponent, DateRange } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { ApiService } from '../../core/services/api.service';
-import { CardType, CheckInOutItem, DashboardStats } from '../../shared/models/dashboard.model';
+import { CardType, CheckInOutItem, DashboardStats, PeriodStats } from '../../shared/models/dashboard.model';
 import { DashboardDetailsComponent } from './dashboard-details/dashboard-details.component';
 import { buildTelHref } from '../../shared/utils/phone.util';
 
@@ -39,8 +40,20 @@ export class DashboardComponent implements OnInit {
   private checkInDateRange: DateRange | null = null;
   private checkOutDateRange: DateRange | null = null;
 
+  /** "Period" cards: check-ins / check-outs between two dates (default: the current month). */
+  periodStats: PeriodStats | null = null;
+  loadingPeriod = true;
+  periodFrom = '';
+  periodTo = '';
+  private periodRequest?: Subscription;
+
   ngOnInit(): void {
     this.loadDashboardStats();
+    const now = new Date();
+    this.loadPeriodStats(
+      this.formatDateForApi(new Date(now.getFullYear(), now.getMonth(), 1)),
+      this.formatDateForApi(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+    );
     const today = new Date();
     const todayStr = this.formatDateForApi(today);
     this.loadCheckIns(todayStr, todayStr);
@@ -66,6 +79,38 @@ export class DashboardComponent implements OnInit {
         this.loading = false;
       }
     });
+  }
+
+  private loadPeriodStats(dateFrom: string, dateTo: string): void {
+    this.periodFrom = dateFrom;
+    this.periodTo = dateTo;
+    this.loadingPeriod = true;
+    this.periodRequest?.unsubscribe(); // a newer period replaces a slower, older answer
+    this.periodRequest = this.apiService
+      .get<PeriodStats>(`/dashboard/period-stats?dateFrom=${dateFrom}&dateTo=${dateTo}`)
+      .subscribe({
+        next: (stats) => {
+          this.periodStats = stats;
+          this.loadingPeriod = false;
+        },
+        error: (err) => {
+          console.error('Error loading period stats:', err);
+          this.periodStats = null;
+          this.loadingPeriod = false;
+        },
+      });
+  }
+
+  onPeriodRangeChange(range: DateRange): void {
+    if (range.from && range.to) {
+      this.loadPeriodStats(this.formatDateForApi(range.from), this.formatDateForApi(range.to));
+    }
+  }
+
+  /** "01/12/2026 - 31/12/2026" for the detail list's title. */
+  private periodLabel(): string {
+    const show = (iso: string) => iso.split('-').reverse().join('/');
+    return this.periodFrom === this.periodTo ? show(this.periodFrom) : `${show(this.periodFrom)} - ${show(this.periodTo)}`;
   }
 
   /** `tel:` link for an Upcoming Check-In/Out item's phone, or null when it has none. */
@@ -125,5 +170,10 @@ export class DashboardComponent implements OnInit {
       centered: true
     });
     modalRef.componentInstance.cardType = cardType;
+    if (cardType === 'period-check-ins' || cardType === 'period-check-outs') {
+      modalRef.componentInstance.dateFrom = this.periodFrom;
+      modalRef.componentInstance.dateTo = this.periodTo;
+      modalRef.componentInstance.cardTitle = `${cardType === 'period-check-ins' ? 'Check-Ins' : 'Check-Outs'} (${this.periodLabel()})`;
+    }
   }
 }

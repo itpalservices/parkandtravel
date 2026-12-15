@@ -131,6 +131,42 @@
   }
 }
 
+.stat-note {
+  font-size: 0.75rem;
+  color: #9ca3af;
+}
+
+.period-section {
+  background: white;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border: 1px solid #e5e7eb;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.period-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+
+  .header-icon {
+    color: #6b7280;
+  }
+}
+
+.period-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+
+  @media (max-width: 480px) {
+    grid-template-columns: 1fr;
+  }
+}
+
 .stat-value-placeholder {
   display: block;
   height: 2.5rem;

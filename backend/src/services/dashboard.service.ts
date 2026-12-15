@@ -132,6 +132,59 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   };
 }
 
+/** Totals for a chosen period (plain calendar dates, any status except deleted bookings). */
+export interface PeriodStats {
+  checkIns: number;
+  checkInsAmount: number;
+  /** Check-ins counted above that have no final price yet (they add 0 to the amount). */
+  checkInsWithoutPrice: number;
+  checkOuts: number;
+  checkOutsAmount: number;
+  checkOutsWithoutPrice: number;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True for a real calendar date written as YYYY-MM-DD. */
+export function isIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !ISO_DATE_RE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+export async function getPeriodStats(dateFrom: string, dateTo: string): Promise<PeriodStats> {
+  const rows = await prisma.$queryRawUnsafe<
+    { kind: string; count: bigint; amount: string | null; without_price: bigint }[]
+  >(
+    `
+    SELECT 'in' AS kind, COUNT(*) AS count,
+           SUM(COALESCE("finalPrice", 0) + COALESCE("extraFee", 0)) AS amount,
+           COUNT(*) FILTER (WHERE "finalPrice" IS NULL) AS without_price
+    FROM bookings
+    WHERE deleteflag = 0 AND "dateFrom" BETWEEN $1::date AND $2::date
+    UNION ALL
+    SELECT 'out', COUNT(*),
+           SUM(COALESCE("finalPrice", 0) + COALESCE("extraFee", 0)),
+           COUNT(*) FILTER (WHERE "finalPrice" IS NULL)
+    FROM bookings
+    WHERE deleteflag = 0 AND "dateTo" BETWEEN $1::date AND $2::date
+    `,
+    dateFrom,
+    dateTo,
+  );
+  const get = (kind: string) => rows.find((r) => r.kind === kind);
+  const checkIn = get("in");
+  const checkOut = get("out");
+  return {
+    checkIns: Number(checkIn?.count || 0),
+    checkInsAmount: Number(checkIn?.amount || 0),
+    checkInsWithoutPrice: Number(checkIn?.without_price || 0),
+    checkOuts: Number(checkOut?.count || 0),
+    checkOutsAmount: Number(checkOut?.amount || 0),
+    checkOutsWithoutPrice: Number(checkOut?.without_price || 0),
+  };
+}
+
 interface BookingRow {
   id: string;
   plateNo: string | null;
@@ -234,6 +287,8 @@ export interface DashboardDetailItem {
   checkIn: string;
   checkOut: string;
   parkPlace?: string;
+  /** Only for the period cards, which mix statuses. */
+  bookingStatus?: string;
 }
 
 interface DetailBookingRow {
@@ -250,10 +305,12 @@ interface DetailBookingRow {
   timeFrom: Date | null;
   timeTo: Date | null;
   parkPlace: string | null;
+  bookingStatus?: string | null;
 }
 
 export async function getCardDetails(
-  cardType: string
+  cardType: string,
+  period?: { dateFrom: string; dateTo: string },
 ): Promise<DashboardDetailItem[]> {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -269,6 +326,7 @@ export async function getCardDetails(
   const tomorrowCheckOutCondition = buildSingleDateCondition(tomorrowStr, "dateTo", dayEndMinutes, "");
 
   let query = "";
+  const params: string[] = [];
 
   switch (cardType) {
     case "total-cars":
@@ -338,11 +396,30 @@ export async function getCardDetails(
         ORDER BY b."timeTo" ASC
       `;
       break;
+    case "period-check-ins":
+    case "period-check-outs": {
+      if (!period) return [];
+      const column = cardType === "period-check-ins" ? '"dateFrom"' : '"dateTo"';
+      const timeColumn = cardType === "period-check-ins" ? '"timeFrom"' : '"timeTo"';
+      query = `
+        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace", bs.value AS "bookingStatus"
+        FROM bookings b
+        LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+        LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
+        LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
+        LEFT JOIN booking_statuses bs ON bs.id = b."bookingStatusId"
+        WHERE b.deleteflag = 0
+          AND b.${column} BETWEEN $1::date AND $2::date
+        ORDER BY b.${column} ASC, b.${timeColumn} ASC NULLS LAST
+      `;
+      params.push(period.dateFrom, period.dateTo);
+      break;
+    }
     default:
       return [];
   }
 
-  const bookings = await prisma.$queryRawUnsafe<DetailBookingRow[]>(query);
+  const bookings = await prisma.$queryRawUnsafe<DetailBookingRow[]>(query, ...params);
 
   return bookings.map((b) => ({
     id: b.id,
@@ -354,5 +431,6 @@ export async function getCardDetails(
     checkIn: `${formatDisplayDate(new Date(b.dateFrom))} ${formatTime(b.timeFrom)}`,
     checkOut: b.dateTo ? `${formatDisplayDate(new Date(b.dateTo))} ${formatTime(b.timeTo)}` : '',
     parkPlace: b.parkPlace || undefined,
+    bookingStatus: b.bookingStatus || undefined,
   }));
 }

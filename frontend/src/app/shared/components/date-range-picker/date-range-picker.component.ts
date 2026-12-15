@@ -34,6 +34,8 @@ export class DateRangePickerComponent implements OnInit, OnChanges {
   @Input() enablePastDates: boolean = false;
   @Input() enableCustomRange: boolean = true;
   @Input() showPastOptions: boolean = false;
+  /** Month-based choices (This Month, Last Month, Next Month...) instead of the day-based ones. */
+  @Input() showPeriodOptions: boolean = false;
   @Input() showTime: boolean = false;
   @Input() class: string | null = null;
 
@@ -59,6 +61,20 @@ export class DateRangePickerComponent implements OnInit, OnChanges {
     { id: 'before30days', label: 'Before 30 Days' },
     { id: 'custom', label: 'Custom Range' },
   ];
+
+  periodPresets = [
+    { id: 'thisMonth', label: 'This Month' },
+    { id: 'lastMonth', label: 'Last Month' },
+    { id: 'nextMonth', label: 'Next Month' },
+    { id: 'today', label: 'Today' },
+    { id: 'custom', label: 'Custom Range' },
+  ];
+
+  /** The preset list shown, depending on the options. */
+  get visiblePresets(): { id: string; label: string }[] {
+    if (this.showPeriodOptions) return this.periodPresets;
+    return this.showPastOptions ? this.pastPresets : this.presets;
+  }
 
   activePreset: string | null = null;
 
@@ -302,6 +318,14 @@ export class DateRangePickerComponent implements OnInit, OnChanges {
         todayEnd.setHours(23, 59, 59, 999);
         return { from: before30, to: todayEnd };
       }
+      case 'thisMonth':
+      case 'lastMonth':
+      case 'nextMonth': {
+        const offset = presetId === 'lastMonth' ? -1 : presetId === 'nextMonth' ? 1 : 0;
+        const first = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+        const last = new Date(today.getFullYear(), today.getMonth() + offset + 1, 0, 23, 59, 59, 999);
+        return { from: first, to: last };
+      }
       default: {
         const defaultEnd = new Date(today);
         defaultEnd.setHours(23, 59, 59, 999);
@@ -352,7 +376,7 @@ export class DateRangePickerComponent implements OnInit, OnChanges {
       return fromDateStr === toDateStr ? fromDateStr : `${fromDateStr} - ${toDateStr}`;
     }
     if (this.activePreset) {
-      const preset = (this.showPastOptions ? this.pastPresets : this.presets).find((p) => p.id === this.activePreset);
+      const preset = this.visiblePresets.find((p) => p.id === this.activePreset);
       if (preset && preset.id !== 'custom') {
         return preset.label;
       }

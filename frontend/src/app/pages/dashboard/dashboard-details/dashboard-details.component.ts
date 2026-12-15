@@ -19,6 +19,9 @@ export class DashboardDetailsComponent implements OnInit {
 
   @Input() cardType!: CardType;
   @Input() cardTitle!: string;
+  /** Period cards only: the chosen dates (YYYY-MM-DD). */
+  @Input() dateFrom?: string;
+  @Input() dateTo?: string;
 
   allItems: DashboardDetailItem[] = [];
   filteredItems: DashboardDetailItem[] = [];
@@ -31,6 +34,7 @@ export class DashboardDetailsComponent implements OnInit {
   totalPages = 1;
   pageNumbers: number[] = [];
   showParkPlace = true;
+  showStatus = false;
 
   sortField: DashboardSortField | null = null;
   sortDirection: DashboardSortDirection = 'asc';
@@ -40,7 +44,9 @@ export class DashboardDetailsComponent implements OnInit {
     'today-check-ins': 'Today Check-In',
     'today-check-outs': 'Today Check-Out',
     'wash-today': 'Cars for Wash Today',
-    'wash-tomorrow': 'Cars for Wash Tomorrow'
+    'wash-tomorrow': 'Cars for Wash Tomorrow',
+    'period-check-ins': 'Check-Ins',
+    'period-check-outs': 'Check-Outs'
   };
 
   ngOnInit(): void {
@@ -48,12 +54,15 @@ export class DashboardDetailsComponent implements OnInit {
       this.cardTitle = this.cardTitles[this.cardType] || 'Details';
     }
     this.showParkPlace = this.cardType !== 'today-check-ins';
+    this.showStatus = this.cardType === 'period-check-ins' || this.cardType === 'period-check-outs';
     this.loadDetails();
   }
 
   private loadDetails(): void {
     this.loading = true;
-    this.apiService.get<DashboardDetailItem[]>(`/dashboard/card-details?cardType=${this.cardType}`).subscribe({
+    let url = `/dashboard/card-details?cardType=${this.cardType}`;
+    if (this.dateFrom && this.dateTo) url += `&dateFrom=${this.dateFrom}&dateTo=${this.dateTo}`;
+    this.apiService.get<DashboardDetailItem[]>(url).subscribe({
       next: (items) => {
         this.allItems = items;
         this.filterAndPaginate();
@@ -80,7 +89,8 @@ export class DashboardDetailsComponent implements OnInit {
         item.vehicleModel.toLowerCase().includes(term) ||
         item.checkIn.toLowerCase().includes(term) ||
         item.checkOut.toLowerCase().includes(term) ||
-        item.phoneNumber.includes(term)
+        item.phoneNumber.includes(term) ||
+        (item.bookingStatus ?? '').toLowerCase().includes(term)
       );
     } else {
       this.filteredItems = [...this.allItems];
@@ -118,6 +128,7 @@ export class DashboardDetailsComponent implements OnInit {
       case 'plateNo': return this.compareStrings(a.plateNo, b.plateNo, direction);
       case 'vehicleModel': return this.compareStrings(a.vehicleModel, b.vehicleModel, direction);
       case 'parkPlace': return this.compareStrings(a.parkPlace ?? '', b.parkPlace ?? '', direction);
+      case 'bookingStatus': return this.compareStrings(a.bookingStatus ?? '', b.bookingStatus ?? '', direction);
       case 'checkIn': return this.compareDateStrings(a.checkIn, b.checkIn, direction);
       case 'checkOut': return this.compareDateStrings(a.checkOut, b.checkOut, direction);
     }

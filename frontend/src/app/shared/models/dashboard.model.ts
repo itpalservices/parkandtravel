@@ -29,11 +29,30 @@ export interface DashboardDetailItem {
   checkIn: string;
   checkOut: string;
   parkPlace?: string;
+  /** Only for the period cards, which mix statuses. */
+  bookingStatus?: string;
 }
 
-export type CardType = 'total-cars' | 'today-check-ins' | 'today-check-outs' | 'wash-today' | 'wash-tomorrow';
+/** Totals for the chosen period (check-in / check-out dates, any status except deleted). */
+export interface PeriodStats {
+  checkIns: number;
+  checkInsAmount: number;
+  checkInsWithoutPrice: number;
+  checkOuts: number;
+  checkOutsAmount: number;
+  checkOutsWithoutPrice: number;
+}
+
+export type CardType =
+  | 'total-cars'
+  | 'today-check-ins'
+  | 'today-check-outs'
+  | 'wash-today'
+  | 'wash-tomorrow'
+  | 'period-check-ins'
+  | 'period-check-outs';
 
 /** One key per sortable dashboard-details column. */
-export type DashboardSortField = 'customerName' | 'plateNo' | 'vehicleModel' | 'parkPlace' | 'checkIn' | 'checkOut';
+export type DashboardSortField = 'customerName' | 'plateNo' | 'vehicleModel' | 'parkPlace' | 'checkIn' | 'checkOut' | 'bookingStatus';
 
 export type DashboardSortDirection = 'asc' | 'desc';

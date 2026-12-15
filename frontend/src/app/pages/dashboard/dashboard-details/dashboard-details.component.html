@@ -58,6 +58,9 @@
             }
             <th class="sortable-col" (click)="onSortClick('checkIn')">Check In{{ sortIndicator('checkIn') }}</th>
             <th class="sortable-col" (click)="onSortClick('checkOut')">Check Out{{ sortIndicator('checkOut') }}</th>
+            @if (showStatus) {
+              <th class="sortable-col" (click)="onSortClick('bookingStatus')">Status{{ sortIndicator('bookingStatus') }}</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -80,6 +83,9 @@
               }
               <td>{{ item.checkIn }}</td>
               <td>{{ item.checkOut }}</td>
+              @if (showStatus) {
+                <td>{{ item.bookingStatus || '-' }}</td>
+              }
             </tr>
           }
         </tbody>
@@ -88,11 +94,11 @@
 
     @if (totalPages > 1) {
       <div class="history-pagination-wrapper">
-        <button class="pagination-btn prev" [disabled]="page === 1" (click)="onPreviousPage()">
+        <button class="pagination-btn prev" [disabled]="page === 1" (click)="onPreviousPage()" aria-label="Previous page">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          Previous
+          <span class="pagination-text">Previous</span>
         </button>
 
         <div class="page-numbers">
@@ -111,8 +117,8 @@
           }
         </div>
 
-        <button class="pagination-btn next" [disabled]="page === totalPages" (click)="onNextPage()">
-          Next
+        <button class="pagination-btn next" [disabled]="page === totalPages" (click)="onNextPage()" aria-label="Next page">
+          <span class="pagination-text">Next</span>
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
