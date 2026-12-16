@@ -4,6 +4,8 @@ import {
   getBookings,
   getOverstayedBookings,
   getBookingById,
+  isStatusTransitionAllowed,
+  AT_FACILITY_STATUSES,
   softDeleteBooking,
   isValidDateFormat,
   isDateInPast,
@@ -742,8 +744,8 @@ export async function updateParkedBooking(
       return;
     }
 
-    if (existingBooking.bookingStatusId !== 'bookingStatus_parked') {
-      res.status(400).json({ error: "Only parked bookings can be updated through this endpoint" });
+    if (!AT_FACILITY_STATUSES.includes(existingBooking.bookingStatusId ?? '')) {
+      res.status(400).json({ error: "Only checked-in or parked bookings can be updated through this endpoint" });
       return;
     }
 
@@ -824,18 +826,24 @@ export async function updateBookingStatus(
       return;
     }
 
-    // Plate, brand and model are optional when booking, but every parked car must be identifiable:
+    const booking = await getBookingById(id);
+    if (!booking) {
+      res.status(404).json({ error: "Booking not found or invalid status" });
+      return;
+    }
+    if (!isStatusTransitionAllowed(booking.bookingStatusId, bookingStatusId)) {
+      res.status(400).json({ error: `A ${booking.bookingStatus || 'booking'} booking cannot be changed to this status` });
+      return;
+    }
+
+    // Plate, brand and model are optional when booking, but every checked-in car must be identifiable:
     // each must come with the request or already be stored on the booking.
+    const isCheckIn = bookingStatusId === 'bookingStatus_checkedIn' && booking.bookingStatusId === 'bookingStatus_created';
     let vehicle: VehicleIds | undefined;
-    if (bookingStatusId === 'bookingStatus_parked') {
-      const booking = await getBookingById(id);
-      if (!booking) {
-        res.status(404).json({ error: "Booking not found or invalid status" });
-        return;
-      }
+    if (isCheckIn) {
       const hasPlate = typeof plateNo === 'string' && plateNo.trim() !== '';
       if (!hasPlate && !booking.plateNo) {
-        res.status(400).json({ error: "Plate number is required when changing status to Parked" });
+        res.status(400).json({ error: "Plate number is required when checking in" });
         return;
       }
       const sent = carBrandId !== undefined || carModelId !== undefined || carColorId !== undefined;
@@ -864,7 +872,7 @@ export async function updateBookingStatus(
       return;
     }
 
-    if (bookingStatusId === 'bookingStatus_parked' && authUser?.sub) {
+    if (isCheckIn && authUser?.sub) {
       updateShiftActivity(authUser.sub);
     }
 
@@ -945,7 +953,7 @@ export async function completeBookingHandler(req: Request, res: Response): Promi
     res.json({ success: true, data: result });
   } catch (error) {
     console.error("Error completing booking:", error);
-    if (error instanceof Error && (error.message.startsWith("Amount must equal") || error.message.startsWith("Cannot calculate the price"))) {
+    if (error instanceof Error && (error.message.startsWith("Amount must equal") || error.message.startsWith("Cannot calculate the price") || error.message.startsWith("Only parked bookings"))) {
       res.status(400).json({ error: error.message });
       return;
     }

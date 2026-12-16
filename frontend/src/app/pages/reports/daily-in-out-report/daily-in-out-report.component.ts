@@ -264,6 +264,8 @@ export class DailyInOutReportComponent implements OnInit {
     switch (status) {
       case 'Created':
         return 'bg-warning text-dark';
+      case 'Checked-In':
+        return 'bg-checked-in';
       case 'Parked':
         return 'bg-info';
       case 'Completed':

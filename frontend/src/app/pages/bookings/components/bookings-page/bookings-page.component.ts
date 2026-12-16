@@ -104,7 +104,7 @@ export class BookingsPageComponent implements OnInit {
     // Active bookings only by default (Completed hidden); the user can change it in Filters.
     return {
       ...createDefaultBookingsFilterState(today, today, 'today'),
-      status: ['bookingStatus_created', 'bookingStatus_parked'],
+      status: ['bookingStatus_created', 'bookingStatus_checkedIn', 'bookingStatus_parked'],
     };
   }
 

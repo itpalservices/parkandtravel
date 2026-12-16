@@ -74,3 +74,9 @@ html, body {
     height: 100% !important;
   }
 }
+
+/* Booking status "Checked-In": deep navy, clearly darker than Parked's light blue (bg-info). */
+.bg-checked-in {
+  background-color: #1e3a8a !important;
+  color: #fff !important;
+}

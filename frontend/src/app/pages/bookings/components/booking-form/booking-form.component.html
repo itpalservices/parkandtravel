@@ -55,24 +55,34 @@
                   </button>
                   <div ngbDropdownMenu>
                     @if (currentStatusId === 'bookingStatus_created') {
+                      <button ngbDropdownItem (click)="onStatusChange('bookingStatus_checkedIn')">
+                        <span class="badge bg-checked-in me-2">Checked-In</span> Mark as Checked-In
+                      </button>
+                    }
+                    @if (currentStatusId === 'bookingStatus_checkedIn') {
                       <button ngbDropdownItem (click)="onStatusChange('bookingStatus_parked')">
                         <span class="badge bg-info me-2">Parked</span> Mark as Parked
+                      </button>
+                      <button ngbDropdownItem (click)="onRevertStatus('bookingStatus_created')">
+                        <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
                       </button>
                     }
                     @if (currentStatusId === 'bookingStatus_parked') {
                       <button ngbDropdownItem (click)="onStatusChange('bookingStatus_completed')">
                         <span class="badge bg-success me-2">Completed</span> Mark as Completed
                       </button>
-                      <button ngbDropdownItem (click)="onRevertToCreated()">
-                        <span class="badge bg-warning text-dark me-2">Created</span> Revert to
-                        Created
+                      <button ngbDropdownItem (click)="onRevertStatus('bookingStatus_checkedIn')">
+                        <span class="badge bg-checked-in me-2">Checked-In</span> Revert to Checked-In
+                      </button>
+                      <button ngbDropdownItem (click)="onRevertStatus('bookingStatus_created')">
+                        <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
                       </button>
                     }
                   </div>
                 </div>
               }
             </div>
-            @if (isBookingParked) {
+            @if (hasParkingPlace) {
               <div class="park-place-section">
                 <label for="parkPlace">Parking Place</label>
                 <input
@@ -116,7 +126,7 @@
 
         <form
           [formGroup]="bookingForm"
-          (ngSubmit)="isBookingParked ? saveParkedBooking() : submitBooking()"
+          (ngSubmit)="isBookingAtFacility ? saveParkedBooking() : submitBooking()"
         >
           <div class="form-section">
             <h3>Personal Information</h3>
@@ -386,7 +396,7 @@
                   <input
                     class="form-control date-input"
                     [class.is-invalid]="hasError('checkInDate')"
-                    [class.disabled-field]="isBookingParked"
+                    [class.disabled-field]="isBookingAtFacility"
                     [value]="formatDate(bookingForm.get('checkInDate')?.value)"
                     placeholder="dd/MM/yyyy"
                     ngbDatepicker
@@ -394,16 +404,16 @@
                     [minDate]="minDate"
                     [markDisabled]="isDateDisabled"
                     (dateSelect)="onCheckInDateSelect($event)"
-                    (click)="!isBookingParked && dpCheckIn.toggle()"
-                    [disabled]="isBookingParked"
+                    (click)="!isBookingAtFacility && dpCheckIn.toggle()"
+                    [disabled]="isBookingAtFacility"
                     readonly
                   />
                   <button
                     class="btn btn-outline-secondary calendar-btn"
                     type="button"
                     (click)="dpCheckIn.toggle()"
-                    [disabled]="isBookingParked"
-                    [class.disabled-field]="isBookingParked"
+                    [disabled]="isBookingAtFacility"
+                    [class.disabled-field]="isBookingAtFacility"
                   >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -700,7 +710,7 @@
                   Processing...
                 } @else if (checkingAvailability) {
                   Checking availability...
-                } @else if (isBookingParked) {
+                } @else if (isBookingAtFacility) {
                   Save Changes
                 } @else {
                   {{ submitButtonLabel }}

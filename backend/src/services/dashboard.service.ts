@@ -68,7 +68,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     FROM bookings 
     WHERE deleteflag = 0 
       AND "dateFrom" <= '${todayStr}'::date 
-      AND "bookingStatusId" = 'bookingStatus_parked'
+      AND "bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
   `);
 
   const todayCheckInsResult = await prisma.$queryRawUnsafe<{ count: bigint }[]>(`
@@ -92,7 +92,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     FROM bookings 
     WHERE deleteflag = 0 
       AND ${todayCheckOutCondition}
-      AND "bookingStatusId" = 'bookingStatus_parked'
+      AND "bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
   `);
 
   const todayCheckOutsAmountResult = await prisma.$queryRawUnsafe<{ amount: bigint }[]>(`
@@ -100,7 +100,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     FROM bookings 
     WHERE deleteflag = 0 
       AND ${todayCheckOutCondition}
-      AND "bookingStatusId" = 'bookingStatus_parked'
+      AND "bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
   `);
 
   const carsForWashTodayResult = await prisma.$queryRawUnsafe<{ count: bigint }[]>(`
@@ -109,7 +109,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     WHERE deleteflag = 0 
       AND ${todayCheckOutCondition}
       AND "washService" = true
-      AND "bookingStatusId" = 'bookingStatus_parked'
+      AND "bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
   `);
 
   const carsForWashTomorrowResult = await prisma.$queryRawUnsafe<{ count: bigint }[]>(`
@@ -118,7 +118,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     WHERE deleteflag = 0 
       AND ${tomorrowCheckOutCondition}
       AND "washService" = true
-      AND "bookingStatusId" = 'bookingStatus_parked'
+      AND "bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
   `);
 
   return {
@@ -261,7 +261,7 @@ export async function getCheckOuts(
     LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
     WHERE b.deleteflag = 0 
       AND ${dateCondition}
-      AND b."bookingStatusId" = 'bookingStatus_parked'
+      AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
     ORDER BY b."dateTo" ASC, b."timeTo" ASC
   `);
 
@@ -338,7 +338,7 @@ export async function getCardDetails(
         LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
         WHERE b.deleteflag = 0
           AND b."dateFrom" <= '${todayStr}'::date
-          AND b."bookingStatusId" = 'bookingStatus_parked'
+          AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
         ORDER BY b."dateFrom" DESC
       `;
       break;
@@ -364,7 +364,7 @@ export async function getCardDetails(
         LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
         WHERE b.deleteflag = 0
           AND ${todayCheckOutCondition}
-          AND b."bookingStatusId" = 'bookingStatus_parked'
+          AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
         ORDER BY b."timeTo" ASC
       `;
       break;
@@ -378,7 +378,7 @@ export async function getCardDetails(
         WHERE b.deleteflag = 0
           AND ${todayCheckOutCondition}
           AND b."washService" = true
-          AND b."bookingStatusId" = 'bookingStatus_parked'
+          AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
         ORDER BY b."timeTo" ASC
       `;
       break;
@@ -392,7 +392,7 @@ export async function getCardDetails(
         WHERE b.deleteflag = 0
           AND ${tomorrowCheckOutCondition}
           AND b."washService" = true
-          AND b."bookingStatusId" = 'bookingStatus_parked'
+          AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
         ORDER BY b."timeTo" ASC
       `;
       break;

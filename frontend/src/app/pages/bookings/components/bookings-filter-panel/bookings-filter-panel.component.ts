@@ -42,6 +42,7 @@ export class BookingsFilterPanelComponent implements OnInit {
 
   readonly statusOptions: Option[] = [
     { id: BOOKING_STATUS_OPTIONS.created, label: BOOKING_STATUS_OPTIONS_LABELS.created },
+    { id: BOOKING_STATUS_OPTIONS.checkedIn, label: BOOKING_STATUS_OPTIONS_LABELS.checkedIn },
     { id: BOOKING_STATUS_OPTIONS.parked, label: BOOKING_STATUS_OPTIONS_LABELS.parked },
     { id: BOOKING_STATUS_OPTIONS.completed, label: BOOKING_STATUS_OPTIONS_LABELS.completed },
   ];

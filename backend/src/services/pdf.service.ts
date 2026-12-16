@@ -405,6 +405,11 @@ function generateThermalReceiptHtml(data: ReceiptPdfData, company: CompanySettin
 </html>`;
 }
 
+/** "12,345 km", or the placeholder when no mileage was recorded. */
+function formatMileage(km: number | null, placeholder: string): string {
+  return km === null || km === undefined ? placeholder : `${Number(km).toLocaleString('en-GB')} km`;
+}
+
 export interface CheckinReceiptData {
   bookingReference: string;
   customerName: string;
@@ -414,13 +419,16 @@ export interface CheckinReceiptData {
   carModel: string | null;
   adults: number | null;
   keepKeys: boolean | null;
-  totalPrice: number;
+  mileageKm: number | null;
+  /** null when the booking has no price yet (no check-out details): it is worked out at check-out. */
+  totalPrice: number | null;
   walleePaid: number;
   checkinPaid: number;
 }
 
 function generateCheckinReceiptHtml(data: CheckinReceiptData, company: CompanySettings): string {
-  const remaining = parseFloat((data.totalPrice - data.walleePaid - data.checkinPaid).toFixed(2));
+  const hasPrice = data.totalPrice !== null;
+  const remaining = hasPrice ? parseFloat((data.totalPrice! - data.walleePaid - data.checkinPaid).toFixed(2)) : 0;
 
   const checkInDateStr = new Date(data.checkInDateTime).toLocaleString('en-GB', {
     day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -436,14 +444,17 @@ function generateCheckinReceiptHtml(data: CheckinReceiptData, company: CompanySe
 
   const vehicleParts = [data.licensePlate, data.carModel].filter(Boolean);
   const vehicleStr = vehicleParts.length > 0 ? vehicleParts.join(' / ') : '—';
+  const mileageStr = formatMileage(data.mileageKm, '—');
 
   const financialRows = `
-    <div class="row small"><span>Total price</span><span>€${data.totalPrice.toFixed(2)}</span></div>
+    <div class="row small"><span>Total price</span><span>${hasPrice ? `€${data.totalPrice!.toFixed(2)}` : 'To be calculated at check-out'}</span></div>
     ${data.walleePaid > 0 ? `<div class="row small"><span>Paid online</span><span>€${data.walleePaid.toFixed(2)}</span></div>` : ''}
     ${data.checkinPaid > 0 ? `<div class="row small"><span>Paid at check-in</span><span>€${data.checkinPaid.toFixed(2)}</span></div>` : ''}
-    ${remaining > 0
-      ? `<div class="row grand"><span>Balance due at check-out</span><span>€${remaining.toFixed(2)}</span></div>`
-      : `<div class="paid-full">&#10003; PAID IN FULL</div>`
+    ${!hasPrice
+      ? `<div class="row grand"><span>Balance</span><span>calculated at check-out</span></div>`
+      : remaining > 0
+        ? `<div class="row grand"><span>Balance due at check-out</span><span>€${remaining.toFixed(2)}</span></div>`
+        : `<div class="paid-full">&#10003; PAID IN FULL</div>`
     }
   `;
 
@@ -513,6 +524,10 @@ function generateCheckinReceiptHtml(data: CheckinReceiptData, company: CompanySe
       <div class="label">Keys</div>
       <div class="value">${data.keepKeys ? 'Kept' : 'Returned'}</div>
     </div>
+    <div class="info-cell">
+      <div class="label">Mileage</div>
+      <div class="value">${mileageStr}</div>
+    </div>
   </div>
 
   <hr class="divider">
@@ -535,7 +550,8 @@ function generateCheckinReceiptHtml(data: CheckinReceiptData, company: CompanySe
 export async function generateCheckinReceiptZpl(data: CheckinReceiptData): Promise<string> {
   const company = await getCompanySettings();
 
-  const remaining = parseFloat((data.totalPrice - data.walleePaid - data.checkinPaid).toFixed(2));
+  const hasPrice = data.totalPrice !== null;
+  const remaining = hasPrice ? parseFloat((data.totalPrice! - data.walleePaid - data.checkinPaid).toFixed(2)) : 0;
 
   const checkInDateStr = new Date(data.checkInDateTime).toLocaleString('en-GB', {
     day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -551,6 +567,7 @@ export async function generateCheckinReceiptZpl(data: CheckinReceiptData): Promi
 
   const vehicleParts = [data.licensePlate, data.carModel].filter(Boolean);
   const vehicleStr = vehicleParts.length > 0 ? vehicleParts.join(' / ') : '-';
+  const mileageStr = formatMileage(data.mileageKm, '-');
 
   const PW = 576;
   const LM = 10;
@@ -587,12 +604,16 @@ export async function generateCheckinReceiptZpl(data: CheckinReceiptData): Promi
   left('VEHICLE', 21); y += 26;
   left(vehicleStr, 24); y += 30;
 
-  // Adults (left) and Keys (right) on same row
+  // Adults, Keys and Mileage on the same row, in three columns
+  const col2 = Math.floor(PW / 3);
+  const col3 = Math.floor((PW * 2) / 3);
   cmds.push(`^FO${LM},${y}^A0N,21,21^FD${esc('ADULTS')}^FS`);
-  cmds.push(`^FO${Math.floor(PW / 2)},${y}^A0N,21,21^FD${esc('KEYS')}^FS`);
+  cmds.push(`^FO${col2},${y}^A0N,21,21^FD${esc('KEYS')}^FS`);
+  cmds.push(`^FO${col3},${y}^A0N,21,21^FD${esc('MILEAGE')}^FS`);
   y += 26;
   cmds.push(`^FO${LM},${y}^A0N,24,24^FD${esc(String(data.adults ?? '-'))}^FS`);
-  cmds.push(`^FO${Math.floor(PW / 2)},${y}^A0N,24,24^FD${esc(data.keepKeys ? 'Kept' : 'Returned')}^FS`);
+  cmds.push(`^FO${col2},${y}^A0N,24,24^FD${esc(data.keepKeys ? 'Kept' : 'Returned')}^FS`);
+  cmds.push(`^FO${col3},${y}^A0N,24,24^FD${esc(mileageStr)}^FS`);
   y += 30;
 
   y += 4; thin(); y += 10;
@@ -603,12 +624,14 @@ export async function generateCheckinReceiptZpl(data: CheckinReceiptData): Promi
   y += 4; solid(); y += 10;
 
   // Financials
-  left('Total price', 24); right(`€${data.totalPrice.toFixed(2)}`, 24); y += 30;
+  left('Total price', 24); right(hasPrice ? `€${data.totalPrice!.toFixed(2)}` : 'To be calculated at check-out', hasPrice ? 24 : 21); y += 30;
   if (data.walleePaid > 0) { left('Paid online', 24); right(`€${data.walleePaid.toFixed(2)}`, 24); y += 30; }
   if (data.checkinPaid > 0) { left('Paid at check-in', 24); right(`€${data.checkinPaid.toFixed(2)}`, 24); y += 30; }
   solid(); y += 10;
 
-  if (remaining > 0) {
+  if (!hasPrice) {
+    left('Balance', 25); right('calculated at check-out', 25); y += 32;
+  } else if (remaining > 0) {
     left('Balance due at check-out', 25); right(`€${remaining.toFixed(2)}`, 25); y += 32;
   } else {
     center('PAID IN FULL', 25); y += 32;

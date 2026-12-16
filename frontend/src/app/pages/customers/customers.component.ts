@@ -452,6 +452,8 @@ export class CustomersComponent implements OnInit {
     switch (status?.toLowerCase()) {
       case 'created':
         return 'bg-warning text-dark';
+      case 'checked-in':
+        return 'bg-checked-in';
       case 'parked':
         return 'bg-info';
       case 'completed':

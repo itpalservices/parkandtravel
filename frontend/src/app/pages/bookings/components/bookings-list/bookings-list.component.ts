@@ -22,11 +22,13 @@ import { RouterModule } from '@angular/router';
 import { FormAction } from '../../../../shared/enums/form-action.enum';
 import { ImageCarouselComponent } from '../../../../shared/components/image-carousel/image-carousel.component';
 import { PRIMARY_COLOR } from '../../../../shared/constants/theme.constants';
-import { openParkDetailsModal } from '../park-details-modal/park-details-modal.component';
+import { openCheckInDetailsModal } from '../checkin-details-modal/checkin-details-modal.component';
+import { openParkingPlaceModal } from '../parking-place-modal/parking-place-modal.component';
+import { BookingDocumentsService, PrintableDocType } from '../../../../core/services/booking-documents.service';
 import { BookingTableColumn, columnsForRole } from './bookings-table-columns';
 import { BookingsTableLayoutService } from './bookings-table-layout.service';
 
-export type PrintableDocType = 'booking-tag' | 'checkin-receipt' | 'checkin-payment' | 'completion-payment' | 'prepaid-payment';
+export type { PrintableDocType } from '../../../../core/services/booking-documents.service';
 
 @Component({
   selector: 'app-bookings-list',
@@ -87,108 +89,14 @@ export class BookingsListComponent {
     this.tableLayout.ensureLoaded();
   }
 
-  async reprintCheckinPayment(bookingId: string): Promise<void> {
-    await this.zebraPrintService.printCheckinPaymentReceipt(bookingId);
-  }
-
-  async reprintCompletionPayment(bookingId: string): Promise<void> {
-    await this.zebraPrintService.printCompletionPaymentReceipt(bookingId);
-  }
-
-  async reprintCheckinCarReceipt(bookingId: string): Promise<void> {
-    await this.zebraPrintService.printCheckinReceipt(bookingId);
-  }
+  private readonly bookingDocuments = inject(BookingDocumentsService);
 
   private async printThermalReceipt(receiptId: string, bookingId: string): Promise<void> {
     await this.zebraPrintService.printThermalReceipt(receiptId, bookingId);
   }
 
-  async printPrepaidReceipt(booking: Booking): Promise<void> {
-    await this.zebraPrintService.printPrepaidPaymentReceipt(booking.id);
-  }
-
-  async printBookingTag(bookingId: string): Promise<void> {
-    await this.zebraPrintService.printBookingTag(bookingId);
-  }
-
-  private readonly printableDocs: Record<PrintableDocType, { label: string; print: (booking: Booking) => Promise<void>; emailEndpoint: (booking: Booking) => string }> = {
-    'booking-tag': { label: 'Booking Tag', print: (b) => this.printBookingTag(b.id), emailEndpoint: (b) => `/bookings/${b.id}/booking-tag/email` },
-    'checkin-receipt': { label: 'Check-in Receipt', print: (b) => this.reprintCheckinCarReceipt(b.id), emailEndpoint: (b) => `/bookings/${b.id}/checkin-receipt/email` },
-    'checkin-payment': { label: 'Check-in Payment', print: (b) => this.reprintCheckinPayment(b.id), emailEndpoint: (b) => `/bookings/${b.id}/checkin-payment/email` },
-    'completion-payment': { label: 'Checkout Payment', print: (b) => this.reprintCompletionPayment(b.id), emailEndpoint: (b) => `/bookings/${b.id}/completion-payment/email` },
-    'prepaid-payment': { label: 'Pre-paid Receipt', print: (b) => this.printPrepaidReceipt(b), emailEndpoint: (b) => `/bookings/${b.id}/prepaid-payment/email` },
-  };
-
   async chooseDeliveryMethod(booking: Booking, docType: PrintableDocType): Promise<void> {
-    const doc = this.printableDocs[docType];
-    const result = await Swal.fire({
-      title: doc.label,
-      text: `How would you like to receive the ${doc.label.toLowerCase()}?`,
-      icon: 'question',
-      showDenyButton: true,
-      showCancelButton: true,
-      confirmButtonText: 'Print',
-      denyButtonText: 'Email',
-      cancelButtonText: 'Cancel',
-      confirmButtonColor: PRIMARY_COLOR,
-      denyButtonColor: '#6c757d',
-    });
-
-    if (result.isConfirmed) {
-      await doc.print(booking);
-    } else if (result.isDenied) {
-      await this.promptAndSendEmail(booking, docType);
-    }
-  }
-
-  private async promptAndSendEmail(booking: Booking, docType: PrintableDocType): Promise<void> {
-    const doc = this.printableDocs[docType];
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    const { value: email } = await Swal.fire({
-      title: `Email ${doc.label}`,
-      input: 'email',
-      inputLabel: 'Recipient email address',
-      inputValue: booking.email || '',
-      inputPlaceholder: 'customer@example.com',
-      showCancelButton: true,
-      confirmButtonText: 'Send',
-      cancelButtonText: 'Cancel',
-      confirmButtonColor: PRIMARY_COLOR,
-      inputValidator: (value) => {
-        if (!value || !emailRegex.test(value.trim())) {
-          return 'Please enter a valid email address';
-        }
-        return undefined;
-      },
-    });
-
-    if (!email) return;
-
-    this.apiService.post<{ success: boolean }>(doc.emailEndpoint(booking), { email: email.trim() }).subscribe({
-      next: () => {
-        Swal.fire({
-          toast: true,
-          position: 'top-end',
-          icon: 'success',
-          title: `${doc.label} emailed successfully`,
-          showConfirmButton: false,
-          timer: 3000,
-          timerProgressBar: true,
-        });
-      },
-      error: (err) => {
-        Swal.fire({
-          toast: true,
-          position: 'top-end',
-          icon: 'error',
-          title: err.error?.error || `Failed to email ${doc.label.toLowerCase()}`,
-          showConfirmButton: false,
-          timer: 4000,
-          timerProgressBar: true,
-        });
-      },
-    });
+    await this.bookingDocuments.offerDelivery(booking, docType);
   }
 
   /** Customer self-service: opens the PDF directly (no Print/Email chooser — that dialog
@@ -227,7 +135,7 @@ export class BookingsListComponent {
   }
 
   canHaveImages(booking: Booking): boolean {
-    return booking.bookingStatusId === 'bookingStatus_parked' || booking.bookingStatusId === 'bookingStatus_completed';
+    return ['bookingStatus_checkedIn', 'bookingStatus_parked', 'bookingStatus_completed'].includes(booking.bookingStatusId ?? '');
   }
 
   /** Admin-only: whether this booking's price was manually reduced by an admin — everyone
@@ -389,7 +297,7 @@ export class BookingsListComponent {
   formatVehicle(booking: Booking): string {
     const parts = [booking.carBrand, booking.carModel].filter(Boolean);
     let result = parts.length > 0 ? parts.join(' ') : 'N/A';
-    if (booking.bookingStatusId === 'bookingStatus_parked' && booking.mileageKm != null) {
+    if ((booking.bookingStatusId === 'bookingStatus_checkedIn' || booking.bookingStatusId === 'bookingStatus_parked') && booking.mileageKm != null) {
       result += ` (${booking.mileageKm} km)`;
     }
     return result;
@@ -512,6 +420,8 @@ export class BookingsListComponent {
     switch (status) {
       case 'Created':
         return 'bg-warning text-dark';
+      case 'Checked-In':
+        return 'bg-checked-in';
       case 'Parked':
         return 'bg-info';
       case 'Completed':
@@ -554,17 +464,20 @@ export class BookingsListComponent {
   async onStatusChange(booking: Booking, newStatusId: string): Promise<void> {
     const statusLabels: Record<string, string> = {
       bookingStatus_created: 'Created',
+      bookingStatus_checkedIn: 'Checked-In',
       bookingStatus_parked: 'Parked',
       bookingStatus_completed: 'Completed',
     };
     const newStatusLabel = statusLabels[newStatusId] || newStatusId;
 
-    if (newStatusId === 'bookingStatus_parked' || newStatusId === 'bookingStatus_completed') {
+    if (newStatusId === 'bookingStatus_checkedIn' || newStatusId === 'bookingStatus_parked' || newStatusId === 'bookingStatus_completed') {
       await this.shiftService.ensureShift();
     }
 
-    if (newStatusId === 'bookingStatus_parked') {
-      this.showParkPlaceAndImagesModal(booking, newStatusId, newStatusLabel);
+    if (newStatusId === 'bookingStatus_checkedIn') {
+      this.showCheckInDetailsModal(booking, newStatusId, newStatusLabel);
+    } else if (newStatusId === 'bookingStatus_parked') {
+      this.showParkingPlaceModal(booking, newStatusId, newStatusLabel);
     } else if (newStatusId === 'bookingStatus_completed') {
       this.handleCompletedStatus(booking, newStatusId, newStatusLabel);
     } else {
@@ -873,12 +786,12 @@ export class BookingsListComponent {
     });
   }
 
-  private async showParkPlaceAndImagesModal(
+  private async showCheckInDetailsModal(
     booking: Booking,
     newStatusId: string,
     newStatusLabel: string,
   ): Promise<void> {
-    const result = await openParkDetailsModal(
+    const result = await openCheckInDetailsModal(
       this.modalService,
       {
         id: booking.id,
@@ -897,43 +810,28 @@ export class BookingsListComponent {
     );
     if (!result) return;
 
-    const { parkPlace, extraFields, files, checkinPayment: payment } = result;
+    const { extraFields, files, checkinPayment } = result;
     const actorName = this.userProfileService.getDisplayName() || undefined;
-    this.performStatusUpdate(booking, newStatusId, newStatusLabel, parkPlace, undefined, extraFields, () => {
-      if (payment) {
-        this.apiService.post<any>(`/bookings/${booking.id}/checkin-payment`, { ...payment, actorName }).subscribe({
-          next: (res: any) => {
-            const receiptId = res?.data?.receiptId;
-            if (receiptId) {
-              Swal.fire({
-                icon: 'success',
-                title: 'Check-in payment recorded',
-                text: 'Would you like to print the receipt?',
-                confirmButtonText: 'Print Receipt',
-                showDenyButton: true,
-                denyButtonText: 'Close',
-                denyButtonColor: '#6c757d',
-              }).then(async (r) => {
-                if (r.isConfirmed) {
-                  await this.printThermalReceipt(receiptId, booking.id);
-                }
-              }).then(() => this.generateAndShowCheckinReceipt(booking.id));
-            } else {
-              this.generateAndShowCheckinReceipt(booking.id);
-            }
-          },
-          error: () => {
-            Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'Booking parked but check-in payment could not be recorded', showConfirmButton: false, timer: 4000, timerProgressBar: true });
-            this.generateAndShowCheckinReceipt(booking.id);
-          },
-        });
-      } else {
-        this.generateAndShowCheckinReceipt(booking.id);
+    this.performStatusUpdate(booking, newStatusId, newStatusLabel, undefined, undefined, extraFields, () => {
+      if (files.length > 0) {
+        this.uploadBookingImages(booking.id, files);
       }
+      this.bookingDocuments.afterCheckIn(booking, checkinPayment, actorName);
     });
-    if (files.length > 0) {
-      this.uploadBookingImages(booking.id, files);
-    }
+  }
+
+  private async showParkingPlaceModal(
+    booking: Booking,
+    newStatusId: string,
+    newStatusLabel: string,
+  ): Promise<void> {
+    const parkPlace = await openParkingPlaceModal(this.modalService, booking.id);
+    if (!parkPlace) return;
+
+    this.performStatusUpdate(booking, newStatusId, newStatusLabel, parkPlace, undefined, undefined, () => {
+      booking.parkPlace = parkPlace;
+      this.bookingDocuments.afterParked(booking);
+    });
   }
 
   private uploadBookingImages(bookingId: string, files: File[]): void {
@@ -969,7 +867,7 @@ export class BookingsListComponent {
         Swal.fire({
           icon: 'error',
           title: 'Upload Failed',
-          text: 'Failed to upload vehicle photos. The parking place was saved successfully.',
+          text: 'Failed to upload vehicle photos. The check-in details were saved successfully.',
           toast: true,
           position: 'top-end',
           showConfirmButton: false,
@@ -980,10 +878,13 @@ export class BookingsListComponent {
     });
   }
 
-  onRevertToCreated(booking: Booking): void {
+  onRevertStatus(booking: Booking, targetStatusId: 'bookingStatus_created' | 'bookingStatus_checkedIn'): void {
+    const toCreated = targetStatusId === 'bookingStatus_created';
     Swal.fire({
-      title: 'Revert to Created',
-      text: 'By making this change, you will lose the parking place details associated with this status. Do you want to continue?',
+      title: toCreated ? 'Revert to Created' : 'Revert to Checked-In',
+      text: toCreated
+        ? 'By making this change, you will lose the check-in details (km, keys, comments, parking place and check-in payment) associated with this booking. Do you want to continue?'
+        : 'By making this change, the parking place will be cleared. The check-in details stay. Do you want to continue?',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Yes, revert',
@@ -992,24 +893,9 @@ export class BookingsListComponent {
       cancelButtonColor: '#6c757d',
     }).then((result) => {
       if (result.isConfirmed) {
-        this.performStatusUpdate(booking, 'bookingStatus_created', 'Created');
-      }
-    });
-  }
-
-  private generateAndShowCheckinReceipt(bookingId: string): void {
-    Swal.fire({
-      icon: 'info',
-      title: 'Check-in Receipt',
-      text: 'Would you like to print the check-in receipt for the customer?',
-      confirmButtonText: 'Print Receipt',
-      showDenyButton: true,
-      denyButtonText: 'Skip',
-      denyButtonColor: '#6c757d',
-      confirmButtonColor: PRIMARY_COLOR,
-    }).then(async (r) => {
-      if (r.isConfirmed) {
-        await this.zebraPrintService.printCheckinReceipt(bookingId);
+        this.performStatusUpdate(booking, targetStatusId, toCreated ? 'Created' : 'Checked-In', undefined, undefined, undefined, () => {
+          booking.parkPlace = null;
+        });
       }
     });
   }

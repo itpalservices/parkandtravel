@@ -36,7 +36,7 @@ async function runFlightSync(): Promise<void> {
 
   const bookings = await prisma.booking.findMany({
     where: {
-      bookingStatusId: 'bookingStatus_parked',
+      bookingStatusId: { in: ['bookingStatus_checkedIn', 'bookingStatus_parked'] },
       dateTo: todayDate,
       returnFlight: { not: null },
       deleteflag: 0,

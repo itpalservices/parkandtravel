@@ -28,7 +28,9 @@ import { Subscription, take, firstValueFrom } from 'rxjs';
 import { BookingDetails, ParkingType, ParkingTypesResponse } from '../../../../shared';
 import { BookingImageInfo, ParkExtraFields } from '../../../../shared/models/booking.model';
 import { PhoneCode } from '../../../../shared/models/phone-codes.model';
-import { openParkDetailsModal } from '../park-details-modal/park-details-modal.component';
+import { openCheckInDetailsModal } from '../checkin-details-modal/checkin-details-modal.component';
+import { openParkingPlaceModal } from '../parking-place-modal/parking-place-modal.component';
+import { BookingDocumentsService } from '../../../../core/services/booking-documents.service';
 import {
   CHECK_OUT_NOT_AFTER_CHECK_IN,
   isSameDayCheckOutNotAfterCheckIn,
@@ -65,6 +67,9 @@ enum FormType {
   NewBooking,
   ExistingBooking,
 }
+
+/** Checked-In or Parked: the car is at the facility. */
+const AT_FACILITY_STATUS_IDS = ['bookingStatus_checkedIn', 'bookingStatus_parked'];
 
 @Component({
   selector: 'app-booking-form',
@@ -164,12 +169,19 @@ export class BookingFormComponent implements OnInit, OnDestroy {
   currentStatusLabel: string | null = null;
   parkPlace: string = '';
   updatingStatus = false;
-  isBookingParked = false;
+  /** Checked-In or Parked: the car is with us, so only the return details stay editable. */
+  isBookingAtFacility = false;
+
+  /** The parking place exists only once the car is parked. */
+  get hasParkingPlace(): boolean {
+    return this.currentStatusId === 'bookingStatus_parked';
+  }
   bookingImages: BookingImageInfo[] = [];
   showCarousel = false;
   carouselStartIndex = 0;
 
   private bookingsService = inject(BookingsService);
+  private bookingDocuments = inject(BookingDocumentsService);
   private zebraPrintService = inject(ZebraPrintService);
 
   constructor(
@@ -272,7 +284,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
    * Parked bookings save through /parked, which has no such restriction.
    */
   get isDriverBlockedPastBooking(): boolean {
-    if (!this.isEditMode || !this.isDriver || this.isAdmin || this.isBookingParked) return false;
+    if (!this.isEditMode || !this.isDriver || this.isAdmin || this.isBookingAtFacility) return false;
     const checkIn = this.existingBooking ? this.parseApiDate(this.existingBooking.dateFrom) : null;
     return !!checkIn && this.compareDates(checkIn, this.calendar.getToday()) < 0;
   }
@@ -397,7 +409,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     this.currentStatusId = booking.bookingStatusId;
     this.currentStatusLabel = booking.bookingStatus;
     this.parkPlace = booking.parkPlace || '';
-    this.isBookingParked = booking.bookingStatusId === 'bookingStatus_parked';
+    this.isBookingAtFacility = AT_FACILITY_STATUS_IDS.includes(booking.bookingStatusId ?? '');
 
     this.bookingForm.get('fullName')?.disable();
     if (booking.email) {
@@ -406,7 +418,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     this.bookingForm.get('phone')?.disable();
     this.bookingForm.get('phoneCodeId')?.disable();
 
-    if (this.isBookingParked) {
+    if (this.isBookingAtFacility) {
       this.disableFieldsForParkedBooking();
     }
   }
@@ -426,7 +438,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
 
   canToggleWashService(): boolean {
     return (
-      this.washAvailable && (!this.isBookingParked || (this.isBookingParked && this.washAvailable))
+      this.washAvailable && (!this.isBookingAtFacility || (this.isBookingAtFacility && this.washAvailable))
     );
   }
 
@@ -468,6 +480,8 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     switch (status) {
       case 'Created':
         return 'bg-warning text-dark';
+      case 'Checked-In':
+        return 'bg-checked-in';
       case 'Parked':
         return 'bg-info';
       case 'Completed':
@@ -482,17 +496,20 @@ export class BookingFormComponent implements OnInit, OnDestroy {
 
     const statusLabels: Record<string, string> = {
       bookingStatus_created: 'Created',
+      bookingStatus_checkedIn: 'Checked-In',
       bookingStatus_parked: 'Parked',
       bookingStatus_completed: 'Completed',
     };
     const newStatusLabel = statusLabels[newStatusId] || newStatusId;
 
-    if (newStatusId === 'bookingStatus_parked' || newStatusId === 'bookingStatus_completed') {
+    if (newStatusId === 'bookingStatus_checkedIn' || newStatusId === 'bookingStatus_parked' || newStatusId === 'bookingStatus_completed') {
       await this.shiftService.ensureShift();
     }
 
-    if (newStatusId === 'bookingStatus_parked') {
-      this.showParkPlaceAndImagesModal(newStatusId, newStatusLabel);
+    if (newStatusId === 'bookingStatus_checkedIn') {
+      this.showCheckInDetailsModal(newStatusId, newStatusLabel);
+    } else if (newStatusId === 'bookingStatus_parked') {
+      this.showParkingPlaceModal(newStatusId, newStatusLabel);
     } else if (newStatusId === 'bookingStatus_completed') {
       this.handleCompletedStatus(newStatusId, newStatusLabel);
     } else {
@@ -500,12 +517,12 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     }
   }
 
-  private async showParkPlaceAndImagesModal(newStatusId: string, newStatusLabel: string): Promise<void> {
+  private async showCheckInDetailsModal(newStatusId: string, newStatusLabel: string): Promise<void> {
     const bookingId = this.bookingId;
     if (!bookingId) return;
     const b = this.existingBooking;
     const v = this.bookingForm.getRawValue();
-    const result = await openParkDetailsModal(
+    const result = await openCheckInDetailsModal(
       this.modalService,
       {
         id: bookingId,
@@ -524,64 +541,29 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     );
     if (!result) return;
 
-    const { parkPlace, extraFields, files, checkinPayment: payment } = result;
+    const { extraFields, files, checkinPayment } = result;
     const actorName = this.userProfileService.getDisplayName() || undefined;
-    this.performStatusUpdate(newStatusId, newStatusLabel, parkPlace, undefined, extraFields, () => {
-      if (payment) {
-        this.apiService.post<any>(`/bookings/${bookingId}/checkin-payment`, { ...payment, actorName }).subscribe({
-          next: (res: any) => {
-            const receiptId = res?.data?.receiptId;
-            if (receiptId) {
-              Swal.fire({
-                icon: 'success',
-                title: 'Check-in payment recorded',
-                text: 'Would you like to print the receipt?',
-                confirmButtonText: 'Print Receipt',
-                showDenyButton: true,
-                denyButtonText: 'Close',
-                denyButtonColor: '#6c757d',
-              }).then(async (r) => {
-                if (r.isConfirmed) {
-                  await this.openThermalReceipt(receiptId, bookingId);
-                }
-              }).then(() => this.generateAndShowCheckinReceipt(bookingId));
-            } else {
-              this.generateAndShowCheckinReceipt(bookingId);
-            }
-          },
-          error: () => {
-            Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'Booking parked but check-in payment could not be recorded', showConfirmButton: false, timer: 4000, timerProgressBar: true });
-            this.generateAndShowCheckinReceipt(bookingId);
-          },
-        });
-      } else {
-        this.generateAndShowCheckinReceipt(bookingId);
+    this.performStatusUpdate(newStatusId, newStatusLabel, undefined, undefined, extraFields, () => {
+      if (files.length > 0) {
+        this.uploadBookingImages(bookingId, files);
       }
+      this.bookingDocuments.afterCheckIn({ id: bookingId, email: b?.email }, checkinPayment, actorName);
     });
-    if (files.length > 0) {
-      this.uploadBookingImages(bookingId, files);
-    }
+  }
+
+  private async showParkingPlaceModal(newStatusId: string, newStatusLabel: string): Promise<void> {
+    const bookingId = this.bookingId;
+    if (!bookingId) return;
+    const parkPlace = await openParkingPlaceModal(this.modalService, bookingId);
+    if (!parkPlace) return;
+
+    this.performStatusUpdate(newStatusId, newStatusLabel, parkPlace, undefined, undefined, () => {
+      this.bookingDocuments.afterParked({ id: bookingId, email: this.existingBooking?.email });
+    });
   }
 
   private async openThermalReceipt(receiptId: string, bookingId: string): Promise<void> {
     await this.zebraPrintService.printThermalReceipt(receiptId, bookingId);
-  }
-
-  private generateAndShowCheckinReceipt(bookingId: string): void {
-    Swal.fire({
-      icon: 'info',
-      title: 'Check-in Receipt',
-      text: 'Would you like to print the check-in receipt for the customer?',
-      confirmButtonText: 'Print Receipt',
-      showDenyButton: true,
-      denyButtonText: 'Skip',
-      denyButtonColor: '#6c757d',
-      confirmButtonColor: PRIMARY_COLOR,
-    }).then(async (r) => {
-      if (r.isConfirmed) {
-        await this.zebraPrintService.printCheckinReceipt(bookingId);
-      }
-    });
   }
 
   openCarousel(index: number): void {
@@ -1007,19 +989,23 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     this.apiService.patch(`/bookings/${this.bookingId}/status`, body).subscribe({
       next: () => {
         this.updatingStatus = false;
+        const previousStatusId = this.currentStatusId;
         this.currentStatusId = newStatusId;
         this.currentStatusLabel = newStatusLabel;
         if (parkPlace) this.parkPlace = parkPlace;
 
-        this.isBookingParked = newStatusId === 'bookingStatus_parked';
+        this.isBookingAtFacility = AT_FACILITY_STATUS_IDS.includes(newStatusId);
 
-        if (newStatusId === 'bookingStatus_parked') {
-          // Reflect the vehicle details entered in the Parked Details modal.
+        if (newStatusId === 'bookingStatus_checkedIn' && previousStatusId === 'bookingStatus_parked') {
+          this.parkPlace = '';
+        } else if (newStatusId === 'bookingStatus_checkedIn') {
+          // Reflect the vehicle details entered in the Check-In Details modal.
           const vehicleUpdates: Record<string, string | null> = {};
           if (extraFields?.plateNo !== undefined) vehicleUpdates['licensePlate'] = extraFields.plateNo;
           if (extraFields?.carBrandId !== undefined) vehicleUpdates['vehicleBrandId'] = extraFields.carBrandId;
           if (extraFields?.carModelId !== undefined) vehicleUpdates['vehicleModelId'] = extraFields.carModelId;
-          if (extraFields?.carColorId !== undefined) vehicleUpdates['vehicleColorId'] = extraFields.carColorId;          this.bookingForm.patchValue(vehicleUpdates, { emitEvent: false });
+          if (extraFields?.carColorId !== undefined) vehicleUpdates['vehicleColorId'] = extraFields.carColorId;
+          this.bookingForm.patchValue(vehicleUpdates, { emitEvent: false });
           this.disableFieldsForParkedBooking();
         } else if (newStatusId === 'bookingStatus_created') {
           this.parkPlace = '';
@@ -1053,12 +1039,15 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     });
   }
 
-  onRevertToCreated(): void {
+  onRevertStatus(targetStatusId: 'bookingStatus_created' | 'bookingStatus_checkedIn'): void {
     if (!this.bookingId) return;
+    const toCreated = targetStatusId === 'bookingStatus_created';
 
     Swal.fire({
-      title: 'Revert to Created?',
-      html: 'This will change the booking status back to <strong>Created</strong>.<br><br><small class="text-muted">Note: The parking place information will be cleared.</small>',
+      title: toCreated ? 'Revert to Created?' : 'Revert to Checked-In?',
+      html: toCreated
+        ? 'This will change the booking status back to <strong>Created</strong>.<br><br><small class="text-muted">Note: The check-in details (km, keys, comments, parking place and check-in payment) will be cleared.</small>'
+        : 'This will change the booking status back to <strong>Checked-In</strong>.<br><br><small class="text-muted">Note: The parking place will be cleared. The check-in details stay.</small>',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Yes, revert',
@@ -1066,7 +1055,7 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       confirmButtonColor: PRIMARY_COLOR,
     }).then((result) => {
       if (result.isConfirmed) {
-        this.performStatusUpdate('bookingStatus_created', 'Created');
+        this.performStatusUpdate(targetStatusId, toCreated ? 'Created' : 'Checked-In');
       }
     });
   }
@@ -2227,33 +2216,35 @@ export class BookingFormComponent implements OnInit, OnDestroy {
   }
 
   async saveParkedBooking(): Promise<void> {
-    if (!this.bookingId || !this.isBookingParked) return;
+    if (!this.bookingId || !this.isBookingAtFacility) return;
 
-    const parkPlace = this.parkPlace?.trim() ?? '';
-    if (!parkPlace || parkPlace === '_-___') {
+    const parkPlace = this.hasParkingPlace ? (this.parkPlace?.trim() ?? '') : '';
+    if (this.hasParkingPlace && (!parkPlace || parkPlace === '_-___')) {
       Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'Parking place is required', showConfirmButton: false, timer: 3500, timerProgressBar: true });
       return;
     }
-    if (!/^[A-Z]-\d{3}$/.test(parkPlace)) {
+    if (this.hasParkingPlace && !/^[A-Z]-\d{3}$/.test(parkPlace)) {
       Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'Parking place must be in format A-000 (e.g., A-001)', showConfirmButton: false, timer: 3500, timerProgressBar: true });
       return;
     }
-    try {
-      const check = await firstValueFrom(this.bookingsService.checkParkPlaceAvailability(parkPlace, this.bookingId));
-      if (!check.available) {
-        Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'This parking place is already occupied by another vehicle', showConfirmButton: false, timer: 3500, timerProgressBar: true });
+    if (this.hasParkingPlace) {
+      try {
+        const check = await firstValueFrom(this.bookingsService.checkParkPlaceAvailability(parkPlace, this.bookingId));
+        if (!check.available) {
+          Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'This parking place is already occupied by another vehicle', showConfirmButton: false, timer: 3500, timerProgressBar: true });
+          return;
+        }
+      } catch {
+        Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'Could not verify parking place availability', showConfirmButton: false, timer: 3500, timerProgressBar: true });
         return;
       }
-    } catch {
-      Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'Could not verify parking place availability', showConfirmButton: false, timer: 3500, timerProgressBar: true });
-      return;
     }
 
     this.submitting = true;
     const formValue = this.bookingForm.getRawValue();
 
     const updateData: Record<string, any> = {
-      parkPlace: parkPlace,
+      parkPlace: this.hasParkingPlace ? parkPlace : undefined,
       flightNumber: this.returnDetailsEnabled ? formValue.flightNumber?.trim() || null : null,
       checkOutDate:
         this.returnDetailsEnabled && formValue.checkOutDate

@@ -127,11 +127,11 @@ export async function getDailyInOutReport(
   if (filterBy === "check-ins") {
     whereClause = `${checkInCondition} AND b."bookingStatusId" = 'bookingStatus_created'`;
   } else if (filterBy === "check-outs") {
-    whereClause = `${checkOutCondition} AND b."bookingStatusId" = 'bookingStatus_parked'`;
+    whereClause = `${checkOutCondition} AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')`;
   } else {
     whereClause = `(
         (${checkInCondition} AND b."bookingStatusId" = 'bookingStatus_created')
-        OR (${checkOutCondition} AND b."bookingStatusId" = 'bookingStatus_parked')
+        OR (${checkOutCondition} AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked'))
       )`;
   }
 
@@ -188,7 +188,7 @@ export async function getDailyInOutReport(
       });
     }
 
-    if (isCheckOutDate && b.bookingStatusId === 'bookingStatus_parked') {
+    if (isCheckOutDate && (b.bookingStatusId === 'bookingStatus_checkedIn' || b.bookingStatusId === 'bookingStatus_parked')) {
       results.push({
         id: b.id,
         bookingStatus: b.bookingStatusName || "-",
@@ -234,7 +234,7 @@ export async function getWashServiceReport(
     WHERE b.deleteflag = 0
       AND ${checkOutCondition}
       AND b."washService" = true
-      AND b."bookingStatusId" = 'bookingStatus_parked'
+      AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
     ORDER BY b."timeTo" ASC NULLS LAST, b.name ASC
   `);
 
@@ -261,7 +261,7 @@ export async function getPendingBookingsReport(): Promise<PendingBookingsReportI
     ${vehicleJoinsSql("b")}
     WHERE b.deleteflag = 0
       AND (b."dateTo" IS NULL OR b."dateTo" < CURRENT_TIMESTAMP)
-      AND b."bookingStatusId" = 'bookingStatus_parked'
+      AND b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked')
     ORDER BY b."timeTo" ASC NULLS LAST, b.name ASC
   `);
 

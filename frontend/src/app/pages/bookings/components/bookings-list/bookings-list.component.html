@@ -43,7 +43,7 @@
                           Edit Note
                         </button>
                       }
-                      @if ((isAdmin || isDriver) && booking.bookingStatusId !== 'bookingStatus_created') {
+                      @if ((isAdmin || isDriver) && (booking.bookingStatusId === 'bookingStatus_parked' || booking.bookingStatusId === 'bookingStatus_completed')) {
                         <button ngbDropdownItem (click)="chooseDeliveryMethod(booking, 'booking-tag')">
                           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-2">
                             <polyline points="6 9 6 2 18 2 18 9"></polyline>
@@ -280,23 +280,27 @@
                               </button>
                               <div ngbDropdownMenu>
                                 @if (booking.bookingStatusId === 'bookingStatus_created') {
-                                  <button
-                                    ngbDropdownItem
-                                    (click)="onStatusChange(booking, 'bookingStatus_parked')"
-                                  >
+                                  <button ngbDropdownItem (click)="onStatusChange(booking, 'bookingStatus_checkedIn')">
+                                    <span class="badge bg-checked-in me-2">Checked-In</span> Mark as Checked-In
+                                  </button>
+                                }
+                                @if (booking.bookingStatusId === 'bookingStatus_checkedIn') {
+                                  <button ngbDropdownItem (click)="onStatusChange(booking, 'bookingStatus_parked')">
                                     <span class="badge bg-info me-2">Parked</span> Mark as Parked
+                                  </button>
+                                  <button ngbDropdownItem (click)="onRevertStatus(booking, 'bookingStatus_created')">
+                                    <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
                                   </button>
                                 }
                                 @if (booking.bookingStatusId === 'bookingStatus_parked') {
-                                  <button
-                                    ngbDropdownItem
-                                    (click)="onStatusChange(booking, 'bookingStatus_completed')"
-                                  >
+                                  <button ngbDropdownItem (click)="onStatusChange(booking, 'bookingStatus_completed')">
                                     <span class="badge bg-success me-2">Completed</span> Mark as Completed
                                   </button>
-                                  <button ngbDropdownItem (click)="onRevertToCreated(booking)">
-                                    <span class="badge bg-warning text-dark me-2">Created</span> Revert to
-                                    Created
+                                  <button ngbDropdownItem (click)="onRevertStatus(booking, 'bookingStatus_checkedIn')">
+                                    <span class="badge bg-checked-in me-2">Checked-In</span> Revert to Checked-In
+                                  </button>
+                                  <button ngbDropdownItem (click)="onRevertStatus(booking, 'bookingStatus_created')">
+                                    <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
                                   </button>
                                 }
                               </div>
@@ -534,23 +538,27 @@
                     </button>
                     <div ngbDropdownMenu>
                       @if (booking.bookingStatusId === 'bookingStatus_created') {
-                        <button
-                          ngbDropdownItem
-                          (click)="onStatusChange(booking, 'bookingStatus_parked')"
-                        >
+                        <button ngbDropdownItem (click)="onStatusChange(booking, 'bookingStatus_checkedIn')">
+                          <span class="badge bg-checked-in me-2">Checked-In</span> Mark as Checked-In
+                        </button>
+                      }
+                      @if (booking.bookingStatusId === 'bookingStatus_checkedIn') {
+                        <button ngbDropdownItem (click)="onStatusChange(booking, 'bookingStatus_parked')">
                           <span class="badge bg-info me-2">Parked</span> Mark as Parked
+                        </button>
+                        <button ngbDropdownItem (click)="onRevertStatus(booking, 'bookingStatus_created')">
+                          <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
                         </button>
                       }
                       @if (booking.bookingStatusId === 'bookingStatus_parked') {
-                        <button
-                          ngbDropdownItem
-                          (click)="onStatusChange(booking, 'bookingStatus_completed')"
-                        >
+                        <button ngbDropdownItem (click)="onStatusChange(booking, 'bookingStatus_completed')">
                           <span class="badge bg-success me-2">Completed</span> Mark as Completed
                         </button>
-                        <button ngbDropdownItem (click)="onRevertToCreated(booking)">
-                          <span class="badge bg-warning text-dark me-2">Created</span> Revert to
-                          Created
+                        <button ngbDropdownItem (click)="onRevertStatus(booking, 'bookingStatus_checkedIn')">
+                          <span class="badge bg-checked-in me-2">Checked-In</span> Revert to Checked-In
+                        </button>
+                        <button ngbDropdownItem (click)="onRevertStatus(booking, 'bookingStatus_created')">
+                          <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
                         </button>
                       }
                     </div>
@@ -776,7 +784,7 @@
                       Edit Note
                     </button>
                   }
-                  @if ((isAdmin || isDriver) && booking.bookingStatusId !== 'bookingStatus_created') {
+                  @if ((isAdmin || isDriver) && (booking.bookingStatusId === 'bookingStatus_parked' || booking.bookingStatusId === 'bookingStatus_completed')) {
                     <button ngbDropdownItem (click)="chooseDeliveryMethod(booking, 'booking-tag')">
                       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-2">
                         <polyline points="6 9 6 2 18 2 18 9"></polyline>

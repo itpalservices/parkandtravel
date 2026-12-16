@@ -4,15 +4,14 @@ import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { firstValueFrom } from 'rxjs';
 import Swal from 'sweetalert2';
 import { ApiService } from '../../../../core/services/api.service';
-import { BookingsService } from '../../../../core/services/bookings.service';
 import { SettingsService } from '../../../../core/services/settings.service';
 import { VehicleSelectComponent } from '../../../../shared/components/vehicle-select/vehicle-select.component';
 import { UppercaseInputDirective } from '../../../../shared/directives/uppercase-input.directive';
 import { ParkExtraFields } from '../../../../shared/models/booking.model';
 import { compressImageFile } from '../../../../shared/utils/image-compression.util';
 
-/** What the modal needs to know about the booking being parked. */
-export interface ParkDetailsBooking {
+/** What the modal needs to know about the booking being checked in. */
+export interface CheckInDetailsBooking {
   id: string;
   userId?: string | null;
   email?: string | null;
@@ -34,29 +33,29 @@ export interface CheckinPaymentInput {
   sendEmail?: boolean;
 }
 
-export interface ParkDetailsResult {
-  parkPlace: string;
+export interface CheckInDetailsResult {
   extraFields: ParkExtraFields;
   files: File[];
   checkinPayment: CheckinPaymentInput | null;
 }
 
 /**
- * Opens the "Parked Details" modal (status Created -> Parked). Resolves with what was entered, or
- * null when it was cancelled. The caller does the status update, payment and photo upload.
+ * Opens the "Check-In Details" modal (status Created -> Checked-In). Resolves with what was entered,
+ * or null when it was cancelled. The caller does the status update, payment and photo upload.
+ * The parking place is asked later, by the Parking Place modal (Checked-In -> Parked).
  */
-export async function openParkDetailsModal(
+export async function openCheckInDetailsModal(
   modalService: NgbModal,
-  booking: ParkDetailsBooking,
+  booking: CheckInDetailsBooking,
   isDriver: boolean,
-): Promise<ParkDetailsResult | null> {
-  const ref = modalService.open(ParkDetailsModalComponent, {
+): Promise<CheckInDetailsResult | null> {
+  const ref = modalService.open(CheckInDetailsModalComponent, {
     centered: true,
     scrollable: true,
     backdrop: 'static',
-    windowClass: 'park-details-modal-window',
+    windowClass: 'checkin-details-modal-window',
   });
-  (ref.componentInstance as ParkDetailsModalComponent).init(booking, isDriver);
+  (ref.componentInstance as CheckInDetailsModalComponent).init(booking, isDriver);
   try {
     return (await ref.result) ?? null;
   } catch {
@@ -66,10 +65,6 @@ export async function openParkDetailsModal(
 
 type PaymentSection = 'none' | 'no-price' | 'paid' | 'fields';
 
-/** Letter + dash + 3 digits; '_' marks a position not typed yet. */
-const PLACE_EMPTY = '_-___';
-const PLACE_EDITABLE = [0, 2, 3, 4];
-
 interface PickedImage {
   file: File;
   url: string;
@@ -77,22 +72,21 @@ interface PickedImage {
 }
 
 @Component({
-  selector: 'app-park-details-modal',
+  selector: 'app-checkin-details-modal',
   standalone: true,
   imports: [ReactiveFormsModule, VehicleSelectComponent, UppercaseInputDirective],
-  templateUrl: './park-details-modal.component.html',
-  styleUrls: ['./park-details-modal.component.scss'],
+  templateUrl: './checkin-details-modal.component.html',
+  styleUrls: ['./checkin-details-modal.component.scss'],
 })
-export class ParkDetailsModalComponent implements OnDestroy {
+export class CheckInDetailsModalComponent implements OnDestroy {
   /** Sanity ceiling before compression even starts (compression brings photos down to size). */
   private static readonly MAX_RAW_IMAGE_SIZE = 25 * 1024 * 1024;
 
   readonly activeModal = inject(NgbActiveModal);
   private readonly apiService = inject(ApiService);
-  private readonly bookingsService = inject(BookingsService);
   private readonly settingsService = inject(SettingsService);
 
-  booking!: ParkDetailsBooking;
+  booking!: CheckInDetailsBooking;
   isDriver = false;
 
   readonly loading = signal(true);
@@ -115,7 +109,6 @@ export class ParkDetailsModalComponent implements OnDestroy {
   remaining = 0;
 
   readonly form = new FormGroup({
-    parkPlace: new FormControl(PLACE_EMPTY, { nonNullable: true }),
     mileageKm: new FormControl<number | null>(null, [Validators.min(0)]),
     plateNo: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     carBrandId: new FormControl<string | null>(null, Validators.required),
@@ -159,7 +152,7 @@ export class ParkDetailsModalComponent implements OnDestroy {
     this.images().forEach((img) => URL.revokeObjectURL(img.url));
   }
 
-  async init(booking: ParkDetailsBooking, isDriver: boolean): Promise<void> {
+  async init(booking: CheckInDetailsBooking, isDriver: boolean): Promise<void> {
     this.booking = booking;
     this.isDriver = isDriver;
     this.form.patchValue({
@@ -259,46 +252,6 @@ export class ParkDetailsModalComponent implements OnDestroy {
     }
   }
 
-  // ---- Parking place mask (A-000) ----
-
-  onPlaceKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Unidentified') return; // mobile IME: handled by the input event
-    if (event.key === 'Tab' || event.key === 'Enter' || event.ctrlKey || event.metaKey || event.altKey) return;
-    event.preventDefault();
-    const v = this.form.controls.parkPlace.value;
-    const chars = v.length === 5 && v[1] === '-' ? v.split('') : PLACE_EMPTY.split('');
-    if (event.key === 'Backspace' || event.key === 'Delete') {
-      for (let i = PLACE_EDITABLE.length - 1; i >= 0; i--) {
-        if (chars[PLACE_EDITABLE[i]] !== '_') {
-          chars[PLACE_EDITABLE[i]] = '_';
-          break;
-        }
-      }
-    } else if (event.key.length === 1) {
-      for (const pos of PLACE_EDITABLE) {
-        if (chars[pos] === '_') {
-          if (pos === 0 && /[A-Za-z]/.test(event.key)) chars[0] = event.key.toUpperCase();
-          else if (pos !== 0 && /[0-9]/.test(event.key)) chars[pos] = event.key;
-          break;
-        }
-      }
-    }
-    this.setPlace(event.target as HTMLInputElement, chars.join(''));
-  }
-
-  onPlaceInput(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const meaningful = input.value.replace(/[^A-Za-z0-9]/g, '');
-    const letter = (meaningful.match(/[A-Za-z]/)?.[0] ?? '').toUpperCase();
-    const digits = meaningful.replace(/[^0-9]/g, '').slice(0, 3);
-    this.setPlace(input, (letter || '_') + '-' + digits.padEnd(3, '_'));
-  }
-
-  private setPlace(input: HTMLInputElement, value: string): void {
-    input.value = value;
-    this.form.controls.parkPlace.setValue(value);
-  }
-
   // ---- Photos ----
 
   onFilesPicked(event: Event): void {
@@ -322,7 +275,7 @@ export class ParkDetailsModalComponent implements OnDestroy {
     for (const file of files) {
       const signature = `${file.name}_${file.size}_${file.lastModified}`;
       if (this.pendingSignatures.has(signature) || this.images().some((img) => img.signature === signature)) continue;
-      if (file.size > ParkDetailsModalComponent.MAX_RAW_IMAGE_SIZE) {
+      if (file.size > CheckInDetailsModalComponent.MAX_RAW_IMAGE_SIZE) {
         this.warnImageSkipped(`${file.name} is too large and was skipped`);
         continue;
       }
@@ -360,19 +313,12 @@ export class ParkDetailsModalComponent implements OnDestroy {
     return control.invalid && (control.touched || this.submitted());
   }
 
-  get placeInvalid(): boolean {
-    return this.submitted() && !/^[A-Z]-\d{3}$/.test(this.form.controls.parkPlace.value);
-  }
-
   async submit(): Promise<void> {
     if (this.submitting() || this.loading()) return;
     this.submitted.set(true);
     this.error.set(null);
     const v = this.form.getRawValue();
-    const parkPlace = v.parkPlace.trim();
 
-    if (!parkPlace || parkPlace === PLACE_EMPTY) return this.fail('Parking place is required');
-    if (!/^[A-Z]-\d{3}$/.test(parkPlace)) return this.fail('Parking place must be in format A-000 (e.g., A-001)');
     if (!v.plateNo.trim()) return this.fail('Plate number is required');
     if (!v.carBrandId) return this.fail('Car brand is required');
     if (!v.carModelId) return this.fail('Car model is required');
@@ -382,19 +328,8 @@ export class ParkDetailsModalComponent implements OnDestroy {
     const payment = this.readPayment();
     if (typeof payment === 'string') return this.fail(payment);
 
-    this.submitting.set(true);
-    try {
-      const check = await firstValueFrom(this.bookingsService.checkParkPlaceAvailability(parkPlace, this.booking.id));
-      if (!check.available) return this.fail('This parking place is already occupied by another vehicle');
-    } catch {
-      return this.fail('Could not verify parking place availability');
-    } finally {
-      this.submitting.set(false);
-    }
-
     const mileage = v.mileageKm === null || (v.mileageKm as unknown) === '' ? undefined : Math.trunc(Number(v.mileageKm));
-    const result: ParkDetailsResult = {
-      parkPlace,
+    const result: CheckInDetailsResult = {
       extraFields: {
         mileageKm: mileage !== undefined && !isNaN(mileage) ? mileage : undefined,
         plateNo: v.plateNo.trim().toUpperCase(),

@@ -21,6 +21,7 @@ async function main() {
   const bookingStatuses = await prisma.bookingStatus.createMany({
     data: [
       { id: "bookingStatus_created", value: "Created" },
+      { id: "bookingStatus_checkedIn", value: "Checked-In" },
       { id: "bookingStatus_parked", value: "Parked" },
       { id: "bookingStatus_completed", value: "Completed" },
     ],

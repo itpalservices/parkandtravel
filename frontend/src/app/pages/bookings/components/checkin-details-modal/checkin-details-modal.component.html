@@ -1,5 +1,5 @@
 <div class="modal-header">
-  <h5 class="modal-title">Parked Details</h5>
+  <h5 class="modal-title">Check-In Details</h5>
   <button type="button" class="btn-close" aria-label="Close" [disabled]="submitting()" (click)="activeModal.dismiss()"></button>
 </div>
 
@@ -10,30 +10,13 @@
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="row g-3 mb-3">
         <div class="col-6">
-          <label class="pd-label" for="pd-park-place">Parking Place <span class="req">*</span></label>
-          <input
-            id="pd-park-place"
-            class="form-control pd-place"
-            [class.is-invalid]="placeInvalid"
-            [value]="form.controls.parkPlace.value"
-            inputmode="text"
-            autocomplete="off"
-            (keydown)="onPlaceKeydown($event)"
-            (input)="onPlaceInput($event)"
-            (paste)="$event.preventDefault()"
-          />
+          <label class="pd-label" for="pd-plate">Plate No. <span class="req">*</span></label>
+          <input id="pd-plate" class="form-control" placeholder="Plate number" formControlName="plateNo" appUppercase
+                 [class.is-invalid]="hasError('plateNo')" />
         </div>
         <div class="col-6">
           <label class="pd-label" for="pd-mileage">Km</label>
           <input id="pd-mileage" class="form-control" type="number" min="0" placeholder="Mileage" formControlName="mileageKm" />
-        </div>
-      </div>
-
-      <div class="row g-3 mb-3">
-        <div class="col-sm-6">
-          <label class="pd-label" for="pd-plate">Plate No. <span class="req">*</span></label>
-          <input id="pd-plate" class="form-control" placeholder="Plate number" formControlName="plateNo" appUppercase
-                 [class.is-invalid]="hasError('plateNo')" />
         </div>
         <div class="col-sm-6">
           <label class="pd-label" for="pd-brand">Car Brand <span class="req">*</span></label>

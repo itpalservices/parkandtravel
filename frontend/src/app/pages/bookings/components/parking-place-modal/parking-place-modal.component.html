@@ -1,0 +1,33 @@
+<div class="modal-header">
+  <h5 class="modal-title">Parking Place</h5>
+  <button type="button" class="btn-close" aria-label="Close" [disabled]="submitting()" (click)="activeModal.dismiss()"></button>
+</div>
+
+<div class="modal-body">
+  <label class="pp-label" for="pp-place">Parking Place <span class="req">*</span></label>
+  <input
+    id="pp-place"
+    class="form-control pp-place"
+    [class.is-invalid]="placeInvalid"
+    [value]="place()"
+    inputmode="text"
+    autocomplete="off"
+    autofocus
+    (keydown)="onPlaceKeydown($event)"
+    (input)="onPlaceInput($event)"
+    (paste)="$event.preventDefault()"
+  />
+</div>
+
+<div class="modal-footer">
+  @if (error()) {
+    <div class="pp-error" role="alert">{{ error() }}</div>
+  }
+  <button type="button" class="btn btn-secondary" [disabled]="submitting()" (click)="activeModal.dismiss()">Cancel</button>
+  <button type="button" class="btn btn-primary" [disabled]="submitting()" (click)="submit()">
+    @if (submitting()) {
+      <span class="spinner-border spinner-border-sm me-1"></span>
+    }
+    Submit
+  </button>
+</div>

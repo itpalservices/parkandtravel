@@ -204,6 +204,7 @@ const PARKING_TYPE_URL_MAP_INVERSE: Record<string, string> = Object.fromEntries(
 );
 const STATUS_URL_MAP: Record<string, string> = {
   bookingStatus_created: 'created',
+  bookingStatus_checkedIn: 'checked-in',
   bookingStatus_parked: 'parked',
   bookingStatus_completed: 'completed',
 };

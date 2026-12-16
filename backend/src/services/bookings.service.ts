@@ -51,10 +51,10 @@ interface GetBookingsParams {
   undeliveredReceiptsOnly?: boolean;
 }
 
-/** A parked booking that either has no scheduled check-out yet, or whose check-out has
+/** A checked-in or parked booking that either has no scheduled check-out yet, or whose check-out has
  *  already passed as of today — the set shown in the dedicated "overstayed" table. */
 const OVERSTAYED_OR_UNKNOWN_CONDITION =
-  `b."bookingStatusId" = 'bookingStatus_parked' AND (b."dateTo" IS NULL OR b."dateTo" < CURRENT_DATE)`;
+  `b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked') AND (b."dateTo" IS NULL OR b."dateTo" < CURRENT_DATE)`;
 
 interface BookingResponse {
   id: string;
@@ -264,7 +264,7 @@ export async function getBookings(params: GetBookingsParams): Promise<{
   const userIdFilter = userId ? ` AND b."userId" = '${userId}'` : '';
 
   if (filterBy === 'both' && dateFrom) {
-    whereClause += ` OR (b."bookingStatusId" = 'bookingStatus_parked' AND b."dateTo" < '${dateFrom}'::date AND b.deleteflag = 0${userIdFilter})`;
+    whereClause += ` OR (b."bookingStatusId" IN ('bookingStatus_checkedIn', 'bookingStatus_parked') AND b."dateTo" < '${dateFrom}'::date AND b.deleteflag = 0${userIdFilter})`;
   }
 
   if (filterBy === 'both') {
@@ -1547,6 +1547,24 @@ interface ParkExtraFields {
   adults?: number;
 }
 
+/**
+ * Allowed status changes. Forward: Created -> Checked-In -> Parked -> Completed.
+ * Back: Checked-In -> Created, Parked -> Checked-In (clears the place only), Parked -> Created.
+ */
+export const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
+  'bookingStatus_created': ['bookingStatus_checkedIn'],
+  'bookingStatus_checkedIn': ['bookingStatus_parked', 'bookingStatus_created'],
+  'bookingStatus_parked': ['bookingStatus_completed', 'bookingStatus_checkedIn', 'bookingStatus_created'],
+  'bookingStatus_completed': [],
+};
+
+/** Statuses meaning the car is at the facility (checked in, maybe parked). */
+export const AT_FACILITY_STATUSES = ['bookingStatus_checkedIn', 'bookingStatus_parked'];
+
+export function isStatusTransitionAllowed(from: string | null | undefined, to: string): boolean {
+  return !!from && (ALLOWED_STATUS_TRANSITIONS[from] ?? []).includes(to);
+}
+
 /** Prisma relation write for an optional vehicle id (this update uses relation-style input). */
 function vehicleRelation(id: string | null) {
   return id ? { connect: { id } } : { disconnect: true };
@@ -1564,6 +1582,7 @@ export async function updateBookingStatus(
 
   const statusLabels: Record<string, string> = {
     'bookingStatus_created': 'Created',
+    'bookingStatus_checkedIn': 'Checked-In',
     'bookingStatus_parked': 'Parked',
     'bookingStatus_completed': 'Completed',
   };
@@ -1577,13 +1596,23 @@ export async function updateBookingStatus(
   });
 
   if (!existingBooking) return null;
+  if (!isStatusTransitionAllowed(existingBooking.bookingStatusId, bookingStatusId)) return null;
 
   const updateData: Record<string, any> = {
     bookingStatus: { connect: { id: bookingStatusId } },
   };
   
+  // Check-in captures the car's details; parking afterwards only adds the place.
   if (bookingStatusId === 'bookingStatus_parked' && parkPlace) {
     updateData.parkPlace = parkPlace;
+  }
+
+  if (bookingStatusId === 'bookingStatus_checkedIn' && existingBooking.bookingStatusId === 'bookingStatus_parked') {
+    // Back from Parked: only the place is cleared, the check-in data stays.
+    updateData.parkPlace = null;
+  }
+
+  if (bookingStatusId === 'bookingStatus_checkedIn' && existingBooking.bookingStatusId === 'bookingStatus_created') {
     updateData.actualCheckIn = new Date();
     updateData.checkInBy = actorName || null;
     if (extraFields) {
@@ -1668,7 +1697,7 @@ export async function updateBookingStatus(
     bookingStatusId,
     bookingStatus: statusLabels[bookingStatusId],
     parkPlace: parkPlace || undefined,
-    actualCheckIn: bookingStatusId === 'bookingStatus_parked' && updateData.actualCheckIn instanceof Date ? updateData.actualCheckIn.toISOString() : undefined,
+    actualCheckIn: updateData.actualCheckIn instanceof Date ? updateData.actualCheckIn.toISOString() : undefined,
     actualCheckOut: actualCheckOutDate?.toISOString(),
     extraFee: calculatedExtraFee,
   };
@@ -1720,13 +1749,14 @@ export async function updateParkedBooking(
 
   if (!existingBooking) return null;
 
-  if (existingBooking.bookingStatusId !== 'bookingStatus_parked') {
+  if (!AT_FACILITY_STATUSES.includes(existingBooking.bookingStatusId ?? '')) {
     return null;
   }
 
   const updateData: Record<string, unknown> = {};
-  
-  if (params.parkPlace !== undefined) {
+
+  // The place exists only once the car is parked.
+  if (params.parkPlace !== undefined && existingBooking.bookingStatusId === 'bookingStatus_parked') {
     updateData.parkPlace = params.parkPlace;
   }
 
@@ -2220,6 +2250,9 @@ export async function completeBooking(
 
   const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
   if (!booking) return null;
+  if (booking.bookingStatusId !== 'bookingStatus_parked') {
+    throw new Error('Only parked bookings can be completed.');
+  }
 
   const estimate = await estimateExtraFee(bookingId);
   const estimatedFee = estimate?.extraFee ?? 0;
@@ -2419,7 +2452,7 @@ export async function generateAndStoreCheckinReceipt(bookingId: string): Promise
 
   const walleePaid = booking.walleeTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
   const checkinPaid = booking.checkinTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalPrice = Number(booking.finalPrice ?? 0);
+  const totalPrice = booking.finalPrice === null ? null : Number(booking.finalPrice);
   const checkInDateTime = booking.actualCheckIn ?? new Date();
 
   const data: CheckinReceiptData = {
@@ -2431,6 +2464,7 @@ export async function generateAndStoreCheckinReceipt(bookingId: string): Promise
     carModel: booking.carModel?.name ?? null,
     adults: booking.adults ?? null,
     keepKeys: booking.keepKeys ?? null,
+    mileageKm: booking.mileageKm ?? null,
     totalPrice,
     walleePaid,
     checkinPaid,
@@ -2559,7 +2593,8 @@ async function buildCheckinReceiptData(bookingId: string): Promise<CheckinReceip
     carModel: booking.carModel?.name ?? null,
     adults: booking.adults ?? null,
     keepKeys: booking.keepKeys ?? null,
-    totalPrice: Number(booking.finalPrice ?? 0),
+    mileageKm: booking.mileageKm ?? null,
+    totalPrice: booking.finalPrice === null ? null : Number(booking.finalPrice),
     walleePaid: booking.walleeTransactions.reduce((sum, t) => sum + Number(t.amount), 0),
     checkinPaid: booking.checkinTransactions.reduce((sum, t) => sum + Number(t.amount), 0),
   };
@@ -2573,6 +2608,8 @@ async function buildBookingTagData(bookingId: string): Promise<BookingTagData | 
   });
 
   if (!booking || booking.deleteflag !== 0) return null;
+  // The tag shows the parking place, so it exists only once the car is parked.
+  if (booking.bookingStatusId !== 'bookingStatus_parked' && booking.bookingStatusId !== 'bookingStatus_completed') return null;
 
   return {
     customerName: `${booking.name} ${booking.surname}`.trim(),
