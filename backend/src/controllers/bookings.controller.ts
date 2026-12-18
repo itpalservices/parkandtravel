@@ -836,8 +836,8 @@ export async function updateBookingStatus(
       return;
     }
 
-    // Plate, brand and model are optional when booking, but every checked-in car must be identifiable:
-    // each must come with the request or already be stored on the booking.
+    // Plate, brand and color are optional when booking, but every checked-in car must be identifiable:
+    // each must come with the request or already be stored on the booking. The model stays optional.
     const isCheckIn = bookingStatusId === 'bookingStatus_checkedIn' && booking.bookingStatusId === 'bookingStatus_created';
     let vehicle: VehicleIds | undefined;
     if (isCheckIn) {
@@ -853,7 +853,7 @@ export async function updateBookingStatus(
           modelId: carModelId !== undefined ? carModelId : booking.carModelId,
           colorId: carColorId !== undefined ? carColorId : booking.carColorId,
         },
-        { brand: true, model: true },
+        { brand: true, color: true },
       );
       if (!sent) vehicle = undefined; // nothing to change
     }

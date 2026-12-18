@@ -24,13 +24,14 @@
                               [invalid]="hasError('carBrandId')"></app-vehicle-select>
         </div>
         <div class="col-sm-6">
-          <label class="pd-label" for="pd-model">Car Model <span class="req">*</span></label>
+          <label class="pd-label" for="pd-model">Car Model</label>
           <app-vehicle-select kind="model" inputId="pd-model" formControlName="carModelId" [brandId]="brandId()"
-                              [allowAdd]="true" [invalid]="hasError('carModelId')"></app-vehicle-select>
+                              [allowAdd]="true"></app-vehicle-select>
         </div>
         <div class="col-sm-6">
-          <label class="pd-label" for="pd-color">Car Color</label>
-          <app-vehicle-select kind="color" inputId="pd-color" formControlName="carColorId" [allowAdd]="true"></app-vehicle-select>
+          <label class="pd-label" for="pd-color">Car Color <span class="req">*</span></label>
+          <app-vehicle-select kind="color" inputId="pd-color" formControlName="carColorId" [allowAdd]="true"
+                              [invalid]="hasError('carColorId')"></app-vehicle-select>
         </div>
       </div>
 

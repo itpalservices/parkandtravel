@@ -112,8 +112,8 @@ export class CheckInDetailsModalComponent implements OnDestroy {
     mileageKm: new FormControl<number | null>(null, [Validators.min(0)]),
     plateNo: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     carBrandId: new FormControl<string | null>(null, Validators.required),
-    carModelId: new FormControl<string | null>(null, Validators.required),
-    carColorId: new FormControl<string | null>(null),
+    carModelId: new FormControl<string | null>(null),
+    carColorId: new FormControl<string | null>(null, Validators.required),
     adults: new FormControl<number | null>(1, [Validators.required, Validators.min(1)]),
     keepKeys: new FormControl(false, { nonNullable: true }),
     parkingComments: new FormControl('', { nonNullable: true }),
@@ -308,7 +308,7 @@ export class CheckInDetailsModalComponent implements OnDestroy {
 
   // ---- Submit ----
 
-  hasError(name: 'plateNo' | 'carBrandId' | 'carModelId' | 'adults'): boolean {
+  hasError(name: 'plateNo' | 'carBrandId' | 'carColorId' | 'adults'): boolean {
     const control = this.form.controls[name];
     return control.invalid && (control.touched || this.submitted());
   }
@@ -321,7 +321,7 @@ export class CheckInDetailsModalComponent implements OnDestroy {
 
     if (!v.plateNo.trim()) return this.fail('Plate number is required');
     if (!v.carBrandId) return this.fail('Car brand is required');
-    if (!v.carModelId) return this.fail('Car model is required');
+    if (!v.carColorId) return this.fail('Car color is required');
     const adults = Number(v.adults);
     if (v.adults === null || isNaN(adults) || adults < 1) return this.fail('Adults is required (minimum 1)');
 
@@ -334,8 +334,8 @@ export class CheckInDetailsModalComponent implements OnDestroy {
         mileageKm: mileage !== undefined && !isNaN(mileage) ? mileage : undefined,
         plateNo: v.plateNo.trim().toUpperCase(),
         carBrandId: v.carBrandId,
-        carModelId: v.carModelId,
-        carColorId: v.carColorId ?? null,
+        carModelId: v.carModelId ?? null,
+        carColorId: v.carColorId,
         adults: Math.trunc(adults),
         keepKeys: v.keepKeys,
         parkingComments: v.parkingComments.trim() || undefined,
