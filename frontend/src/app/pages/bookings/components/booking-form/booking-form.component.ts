@@ -26,11 +26,8 @@ import { UppercaseInputDirective } from '../../../../shared/directives/uppercase
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 import { Subscription, take, firstValueFrom } from 'rxjs';
 import { BookingDetails, ParkingType, ParkingTypesResponse } from '../../../../shared';
-import { BookingImageInfo, ParkExtraFields } from '../../../../shared/models/booking.model';
+import { BookingImageInfo } from '../../../../shared/models/booking.model';
 import { PhoneCode } from '../../../../shared/models/phone-codes.model';
-import { openCheckInDetailsModal } from '../checkin-details-modal/checkin-details-modal.component';
-import { openParkingPlaceModal } from '../parking-place-modal/parking-place-modal.component';
-import { BookingDocumentsService } from '../../../../core/services/booking-documents.service';
 import {
   CHECK_OUT_NOT_AFTER_CHECK_IN,
   isSameDayCheckOutNotAfterCheckIn,
@@ -44,9 +41,6 @@ import {
   AvailabilityService,
   AvailabilityResult,
 } from '../../../../core/services/availability.service';
-import { UserProfileService } from '../../../../core/services/user-profile.service';
-import { ShiftService } from '../../../../core/services/shift.service';
-import { ZebraPrintService } from '../../../../core/services/zebra-print.service';
 import { PRIMARY_COLOR } from '../../../../shared/constants/theme.constants';
 import { ImageCarouselComponent } from '../../../../shared/components/image-carousel/image-carousel.component';
 
@@ -130,8 +124,6 @@ export class BookingFormComponent implements OnInit, OnDestroy {
   mandatoryPrePayment = false;
   exemptMandatoryPayment = false;
   private availabilityService = inject(AvailabilityService);
-  private userProfileService = inject(UserProfileService);
-  private shiftService = inject(ShiftService);
   private availabilitySubscription?: Subscription;
 
   checkingAvailability = false;
@@ -168,7 +160,6 @@ export class BookingFormComponent implements OnInit, OnDestroy {
   currentStatusId: string | null = null;
   currentStatusLabel: string | null = null;
   parkPlace: string = '';
-  updatingStatus = false;
   /** Checked-In or Parked: the car is with us, so only the return details stay editable. */
   isBookingAtFacility = false;
 
@@ -181,8 +172,6 @@ export class BookingFormComponent implements OnInit, OnDestroy {
   carouselStartIndex = 0;
 
   private bookingsService = inject(BookingsService);
-  private bookingDocuments = inject(BookingDocumentsService);
-  private zebraPrintService = inject(ZebraPrintService);
 
   constructor(
     private authService: AuthService,
@@ -463,19 +452,6 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     });
   }
 
-  private enableFieldsForNonParkedBooking(): void {
-    const fieldsAlwaysDisabled = ['fullName', 'email', 'phone', 'phoneCodeId'];
-    const allFormFields = Object.keys(this.bookingForm.controls);
-
-    this.storedFinalPrice = null;
-    this.storedPreDeductionPrice = null;
-    allFormFields.forEach((field) => {
-      if (!fieldsAlwaysDisabled.includes(field)) {
-        this.bookingForm.get(field)?.enable({ emitEvent: false });
-      }
-    });
-  }
-
   getStatusBadgeClass(status: string | null): string {
     switch (status) {
       case 'Created':
@@ -489,81 +465,6 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       default:
         return 'bg-secondary';
     }
-  }
-
-  async onStatusChange(newStatusId: string): Promise<void> {
-    if (!this.bookingId) return;
-
-    const statusLabels: Record<string, string> = {
-      bookingStatus_created: 'Created',
-      bookingStatus_checkedIn: 'Checked-In',
-      bookingStatus_parked: 'Parked',
-      bookingStatus_completed: 'Completed',
-    };
-    const newStatusLabel = statusLabels[newStatusId] || newStatusId;
-
-    if (newStatusId === 'bookingStatus_checkedIn' || newStatusId === 'bookingStatus_parked' || newStatusId === 'bookingStatus_completed') {
-      await this.shiftService.ensureShift();
-    }
-
-    if (newStatusId === 'bookingStatus_checkedIn') {
-      this.showCheckInDetailsModal(newStatusId, newStatusLabel);
-    } else if (newStatusId === 'bookingStatus_parked') {
-      this.showParkingPlaceModal(newStatusId, newStatusLabel);
-    } else if (newStatusId === 'bookingStatus_completed') {
-      this.handleCompletedStatus(newStatusId, newStatusLabel);
-    } else {
-      this.performStatusUpdate(newStatusId, newStatusLabel);
-    }
-  }
-
-  private async showCheckInDetailsModal(newStatusId: string, newStatusLabel: string): Promise<void> {
-    const bookingId = this.bookingId;
-    if (!bookingId) return;
-    const b = this.existingBooking;
-    const v = this.bookingForm.getRawValue();
-    const result = await openCheckInDetailsModal(
-      this.modalService,
-      {
-        id: bookingId,
-        userId: b?.userId,
-        email: b?.email,
-        finalPrice: b?.finalPrice,
-        paidAmount: b?.paidAmount,
-        walleePaidAmount: b?.walleePaidAmount,
-        plateNo: v.licensePlate,
-        carBrandId: v.vehicleBrandId,
-        carModelId: v.vehicleModelId,
-        carColorId: v.vehicleColorId,
-        adults: v.adults || (b as any)?.adults || 1,
-      },
-      this.isDriver,
-    );
-    if (!result) return;
-
-    const { extraFields, files, checkinPayment } = result;
-    const actorName = this.userProfileService.getDisplayName() || undefined;
-    this.performStatusUpdate(newStatusId, newStatusLabel, undefined, undefined, extraFields, () => {
-      if (files.length > 0) {
-        this.uploadBookingImages(bookingId, files);
-      }
-      this.bookingDocuments.afterCheckIn({ id: bookingId, email: b?.email }, checkinPayment, actorName);
-    });
-  }
-
-  private async showParkingPlaceModal(newStatusId: string, newStatusLabel: string): Promise<void> {
-    const bookingId = this.bookingId;
-    if (!bookingId) return;
-    const parkPlace = await openParkingPlaceModal(this.modalService, bookingId);
-    if (!parkPlace) return;
-
-    this.performStatusUpdate(newStatusId, newStatusLabel, parkPlace, undefined, undefined, () => {
-      this.bookingDocuments.afterParked({ id: bookingId, email: this.existingBooking?.email });
-    });
-  }
-
-  private async openThermalReceipt(receiptId: string, bookingId: string): Promise<void> {
-    await this.zebraPrintService.printThermalReceipt(receiptId, bookingId);
   }
 
   openCarousel(index: number): void {
@@ -585,45 +486,6 @@ export class BookingFormComponent implements OnInit, OnDestroy {
       },
       error: (error) => {
         console.error('Error loading booking images:', error);
-      },
-    });
-  }
-
-  private uploadBookingImages(bookingId: string, files: File[]): void {
-    this.bookingsService.uploadImages(bookingId, files).subscribe({
-      next: (response) => {
-        if (response.success) {
-          const uploadedCount = response.data.urls.length;
-          const failedCount = response.data.errors.length;
-          let message = `${uploadedCount} photo${uploadedCount !== 1 ? 's' : ''} uploaded successfully`;
-          if (failedCount > 0) {
-            message += `, ${failedCount} failed`;
-          }
-          Swal.fire({
-            icon: failedCount > 0 ? 'warning' : 'success',
-            title: 'Photos Uploaded',
-            text: message,
-            toast: true,
-            position: 'top-end',
-            showConfirmButton: false,
-            timer: 3000,
-            timerProgressBar: true,
-          });
-          this.loadBookingImages();
-        }
-      },
-      error: (error) => {
-        console.error('Error uploading images:', error);
-        Swal.fire({
-          icon: 'error',
-          title: 'Upload Failed',
-          text: 'Failed to upload vehicle photos. The parking place was saved successfully.',
-          toast: true,
-          position: 'top-end',
-          showConfirmButton: false,
-          timer: 4000,
-          timerProgressBar: true,
-        });
       },
     });
   }
@@ -668,396 +530,6 @@ export class BookingFormComponent implements OnInit, OnDestroy {
     const formatted = (letter || '_') + '-' + digits.padEnd(3, '_');
     input.value = formatted;
     this.parkPlace = formatted;
-  }
-
-  private async handleCompletedStatus(_newStatusId: string, _newStatusLabel: string): Promise<void> {
-    if (!this.existingBooking || !this.bookingId) return;
-
-    this.updatingStatus = true;
-    let extraFee = 0;
-    let isLate = false;
-    let tbcFinalPrice: number | null = null;
-    try {
-      const estimateResp: any = await firstValueFrom(
-        this.apiService.get<any>(`/bookings/${this.bookingId}/extra-fee-estimate`)
-      );
-      extraFee = estimateResp?.data?.extraFee ?? 0;
-      isLate = estimateResp?.data?.isLate ?? false;
-      tbcFinalPrice = estimateResp?.data?.tbcFinalPrice ?? null;
-    } catch {
-      // proceed without extra fee
-    }
-    this.updatingStatus = false;
-
-    // No checkout details (price TBC): checkout is now, so the server prices it from check-in to
-    // today. Without that price there's nothing safe to collect, so don't proceed.
-    const isTbc = !this.existingBooking.dateTo;
-    if (isTbc && tbcFinalPrice === null) {
-      await Swal.fire({
-        title: 'Cannot Complete Booking',
-        text: 'The check-out details are not set and the price could not be calculated. Please check the parking type of the booking and the price settings.',
-        icon: 'error',
-        confirmButtonColor: PRIMARY_COLOR,
-      });
-      return;
-    }
-    const tbcHtml = isTbc
-      ? `<p style="margin-bottom:12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:10px 12px; color:#1e40af; font-size:13px; line-height:1.5;">Check-out details were not set, so check-out is set to now.<br>Price from check-in to today: <strong>€${tbcFinalPrice!.toFixed(2)}</strong></p>`
-      : '';
-
-    // Drivers can't waive the extra fee, so they skip the confirmation and go straight to
-    // the next step with it applied. Only admins choose.
-    let applyExtraFee = false;
-    if (isLate && extraFee > 0 && this.isDriver) {
-      applyExtraFee = true;
-    } else if (isLate && extraFee > 0) {
-      const lateResult = await Swal.fire({
-        title: 'Late Check-out Detected',
-        html: `The actual check-out is later than scheduled.<br>Estimated extra fee: <strong>€${extraFee.toFixed(2)}</strong><br>Do you want to apply it?`,
-        icon: 'question',
-        showDenyButton: true,
-        showCancelButton: false,
-        showCloseButton: true,
-        confirmButtonText: 'Apply extra fee',
-        denyButtonText: 'Skip extra fee',
-        confirmButtonColor: PRIMARY_COLOR,
-        denyButtonColor: '#6c757d',
-        allowOutsideClick: false,
-        allowEscapeKey: true,
-      });
-      if (!lateResult.isConfirmed && !lateResult.isDenied) return;
-      applyExtraFee = lateResult.isConfirmed;
-    } else if (isLate) {
-      const lateConfirm = await Swal.fire({
-        title: 'Late Check-out',
-        text: 'The actual check-out is later than scheduled. No extra fee will be applied.',
-        icon: 'info',
-        showCancelButton: false,
-        confirmButtonText: 'Proceed',
-        confirmButtonColor: PRIMARY_COLOR,
-        allowOutsideClick: false,
-        allowEscapeKey: false,
-      });
-      if (!lateConfirm.isConfirmed) return;
-    }
-
-    const finalPrice = isTbc ? tbcFinalPrice! : (this.existingBooking.finalPrice ?? 0);
-    const totalAmount = finalPrice - (this.existingBooking.waivedAmount ?? 0) + (applyExtraFee ? extraFee : 0);
-
-    let paymentMethod: string;
-    let amount: number;
-    let notes: string | undefined;
-    let isDiscount = false;
-    let sendEmail = false;
-
-    const walleePaid = this.existingBooking.walleePaidAmount ?? 0;
-    const checkinPaid = (this.existingBooking.paidAmount ?? 0) - walleePaid;
-    const totalAlreadyPaid = this.existingBooking.paidAmount ?? 0;
-    const remainingBalance = parseFloat((totalAmount - totalAlreadyPaid).toFixed(2));
-
-    const priorParts: string[] = [];
-    if (walleePaid > 0) {
-      const walleeDate = this.existingBooking.walleePayment?.createdAt
-        ? new Date(this.existingBooking.walleePayment.createdAt).toLocaleDateString()
-        : '';
-      priorParts.push(`Pre-paid online via Wallee${walleeDate ? ` on ${walleeDate}` : ''} (€${walleePaid.toFixed(2)})`);
-    }
-    if (checkinPaid > 0) priorParts.push(`Paid at check-in: €${checkinPaid.toFixed(2)}`);
-    const priorNote = priorParts.join('. ');
-
-    if (remainingBalance < -0.001) {
-      // Overpaid (e.g. a service was removed after being paid for) — cash refund owed back
-      const refundAmount = parseFloat(Math.abs(remainingBalance).toFixed(2));
-      paymentMethod = 'refund';
-      amount = -refundAmount;
-      notes = priorNote
-        ? `${priorNote}. Refund issued at checkout: €${refundAmount.toFixed(2)} (Cash).`
-        : `Refund issued at checkout: €${refundAmount.toFixed(2)} (Cash).`;
-      const confirmResult = await Swal.fire({
-        title: 'Confirm Completion',
-        html: `${tbcHtml}Booking was overpaid.<br><strong>Refund due: €${refundAmount.toFixed(2)} (Cash)</strong><br>Please return this amount to the customer.`,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Complete Booking',
-        cancelButtonText: 'Cancel',
-        confirmButtonColor: PRIMARY_COLOR,
-      });
-      if (!confirmResult.isConfirmed) return;
-    } else if (remainingBalance <= 0) {
-      paymentMethod = 'online';
-      amount = 0;
-      notes = priorNote ? `${priorNote}. No additional payment required.` : 'No additional payment required.';
-      const confirmResult = await Swal.fire({
-        title: 'Confirm Completion',
-        html: `${tbcHtml}Booking is fully paid.<br><strong>Total paid: €${totalAlreadyPaid.toFixed(2)}</strong><br>No additional payment required.`,
-        icon: 'info',
-        showCancelButton: true,
-        confirmButtonText: 'Complete Booking',
-        cancelButtonText: 'Cancel',
-        confirmButtonColor: PRIMARY_COLOR,
-      });
-      if (!confirmResult.isConfirmed) return;
-    } else {
-      const priorHtml = priorNote
-        ? `<p style="margin-bottom:12px; color:#374151; font-size:14px;">${priorNote}.</p>`
-        : '';
-      // Drivers collect exactly the pre-filled amount — only the payment method is theirs to choose.
-      const amountDisabledAttr = this.isDriver ? 'disabled' : '';
-      const amountDisabledStyle = this.isDriver ? 'background:#f3f4f6; color:#6b7280; cursor:not-allowed;' : '';
-      const discountQuestionHtml = this.isDriver ? '' : `
-        <div id="swal-checkout-discount-question" style="display:none; margin-top:10px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; text-align:left;">
-          <div style="font-size:13px; color:#92400e; margin-bottom:8px;">The entered amount is less than the €${remainingBalance.toFixed(2)} remaining balance. Since this is checkout, it must either be raised to the full amount or confirmed as a discount.</div>
-          <div class="d-flex gap-3">
-            <div class="form-check">
-              <input class="form-check-input" type="radio" name="swal-checkout-discount" id="checkout-discount-yes" value="yes">
-              <label class="form-check-label" for="checkout-discount-yes">Yes, discount</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="radio" name="swal-checkout-discount" id="checkout-discount-no" value="no">
-              <label class="form-check-label" for="checkout-discount-no">No</label>
-            </div>
-          </div>
-        </div>`;
-      // Card receipts are always emailed; for cash the driver/admin decides (unticked by default).
-      const customerEmail = this.existingBooking?.email || '';
-      const sendEmailHtml = customerEmail ? `
-          <div id="swal-send-email-wrap" class="form-check d-flex justify-content-center gap-2 mb-3">
-            <input class="form-check-input" type="checkbox" id="swal-send-email">
-            <label class="form-check-label" for="swal-send-email">Email receipt to ${customerEmail}</label>
-          </div>` : '';
-      const { value: formValues } = await Swal.fire({
-        title: 'Collect Payment',
-        html: `
-          ${tbcHtml}
-          ${priorHtml}
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Amount (€)</label>
-            <input id="swal-amount" type="number" step="0.01" min="0" class="swal2-input" value="${remainingBalance.toFixed(2)}" style="width:100%;margin:0; ${amountDisabledStyle}" ${amountDisabledAttr}>
-            ${discountQuestionHtml}
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Payment Method</label>
-            <div class="d-flex gap-3 justify-content-center mt-2">
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="swal-pm" id="pm-cash" value="cash" checked>
-                <label class="form-check-label" for="pm-cash">Cash</label>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="swal-pm" id="pm-card" value="card">
-                <label class="form-check-label" for="pm-card">Card</label>
-              </div>
-            </div>
-          </div>
-          ${sendEmailHtml}
-        `,
-        showCancelButton: true,
-        confirmButtonText: 'Complete Booking',
-        cancelButtonText: 'Cancel',
-        confirmButtonColor: PRIMARY_COLOR,
-        didOpen: () => {
-          const sendEmailWrap = document.getElementById('swal-send-email-wrap');
-          const sendEmailInput = document.getElementById('swal-send-email') as HTMLInputElement | null;
-          document.querySelectorAll<HTMLInputElement>('input[name="swal-pm"]').forEach((radio) => {
-            radio.addEventListener('change', () => {
-              if (!sendEmailWrap || !radio.checked) return;
-              const isCash = radio.value === 'cash';
-              sendEmailWrap.style.setProperty('display', isCash ? 'flex' : 'none', 'important');
-              if (!isCash && sendEmailInput) sendEmailInput.checked = false;
-            });
-          });
-          if (this.isDriver) return;
-          const amountInput = document.getElementById('swal-amount') as HTMLInputElement | null;
-          const discountQuestion = document.getElementById('swal-checkout-discount-question');
-          const updateDiscountVisibility = () => {
-            if (!amountInput || !discountQuestion) return;
-            const value = parseFloat(amountInput.value || '0');
-            const isShort = !isNaN(value) && value < remainingBalance - 0.001;
-            discountQuestion.style.display = isShort ? 'block' : 'none';
-            if (!isShort) {
-              document.querySelectorAll<HTMLInputElement>('input[name="swal-checkout-discount"]').forEach((el) => { el.checked = false; });
-            }
-          };
-          amountInput?.addEventListener('input', updateDiscountVisibility);
-        },
-        preConfirm: () => {
-          const amtEl = document.getElementById('swal-amount') as HTMLInputElement;
-          const pmEl = document.querySelector('input[name="swal-pm"]:checked') as HTMLInputElement;
-          const enteredAmount = parseFloat(amtEl?.value || '0');
-          const selectedMethod = pmEl?.value || 'cash';
-          let discountConfirmed = false;
-          if (enteredAmount < remainingBalance - 0.001) {
-            const discountChoice = document.querySelector('input[name="swal-checkout-discount"]:checked') as HTMLInputElement | null;
-            if (!discountChoice) {
-              Swal.showValidationMessage('Please confirm whether the reduced amount is a discount'); return false;
-            }
-            if (discountChoice.value !== 'yes') {
-              Swal.showValidationMessage('At checkout, the amount must either be raised to the full remaining balance or confirmed as a discount'); return false;
-            }
-            discountConfirmed = true;
-          }
-          const sendEmail = selectedMethod === 'cash'
-            && (document.getElementById('swal-send-email') as HTMLInputElement | null)?.checked === true;
-          return { amount: enteredAmount, paymentMethod: selectedMethod, sendEmail, isDiscount: discountConfirmed };
-        },
-      });
-      if (!formValues) return;
-      amount = formValues.amount;
-      paymentMethod = formValues.paymentMethod;
-      const pmCap = paymentMethod.charAt(0).toUpperCase() + paymentMethod.slice(1);
-      notes = priorNote
-        ? `${priorNote}. Collected at checkout: €${amount.toFixed(2)} (${pmCap}).`
-        : `Collected at checkout: €${amount.toFixed(2)} (${pmCap}).`;
-      isDiscount = !!formValues.isDiscount;
-      sendEmail = !!formValues.sendEmail;
-    }
-
-    const actorName = this.userProfileService.getDisplayName() || undefined;
-    this.updatingStatus = true;
-    this.apiService.post<any>(`/bookings/${this.bookingId}/complete`, {
-      amount,
-      paymentMethod,
-      isDiscount,
-      sendEmail,
-      applyExtraFee,
-      notes,
-      actorName,
-    }).subscribe({
-      next: (res: any) => {
-        this.updatingStatus = false;
-        const receiptId = res?.data?.receiptId;
-        if (receiptId) {
-          Swal.fire({
-            icon: 'success',
-            title: 'Booking completed successfully',
-            text: 'Would you like to print the receipt?',
-            confirmButtonText: 'Print Receipt',
-            showDenyButton: true,
-            denyButtonText: 'Skip',
-            denyButtonColor: '#6c757d',
-          }).then((r) => {
-            if (r.isConfirmed) {
-              this.openThermalReceipt(receiptId, this.bookingId!);
-            }
-            this.router.navigate(['/admin/bookings']);
-          });
-        } else {
-          Swal.fire({
-            toast: true,
-            position: 'top-end',
-            icon: 'success',
-            title: 'Booking completed successfully',
-            showConfirmButton: false,
-            timer: 3000,
-            timerProgressBar: true,
-          });
-          this.router.navigate(['/admin/bookings']);
-        }
-      },
-      error: (err) => {
-        this.updatingStatus = false;
-        Swal.fire({
-          toast: true,
-          position: 'top-end',
-          icon: 'error',
-          title: err.error?.error || err.error?.message || 'Failed to complete booking',
-          showConfirmButton: false,
-          timer: 4000,
-          timerProgressBar: true,
-        });
-      },
-    });
-  }
-
-  private performStatusUpdate(
-    newStatusId: string,
-    newStatusLabel: string,
-    parkPlace?: string,
-    applyExtraFee?: boolean,
-    extraFields?: ParkExtraFields,
-    onSuccess?: () => void,
-  ): void {
-    if (!this.bookingId) return;
-
-    this.updatingStatus = true;
-    const body: Record<string, any> = {
-      bookingStatusId: newStatusId,
-    };
-    if (parkPlace) body['parkPlace'] = parkPlace;
-    if (applyExtraFee !== undefined) body['applyExtraFee'] = applyExtraFee;
-    if (extraFields) Object.assign(body, extraFields);
-
-    this.apiService.patch(`/bookings/${this.bookingId}/status`, body).subscribe({
-      next: () => {
-        this.updatingStatus = false;
-        const previousStatusId = this.currentStatusId;
-        this.currentStatusId = newStatusId;
-        this.currentStatusLabel = newStatusLabel;
-        if (parkPlace) this.parkPlace = parkPlace;
-
-        this.isBookingAtFacility = AT_FACILITY_STATUS_IDS.includes(newStatusId);
-
-        if (newStatusId === 'bookingStatus_checkedIn' && previousStatusId === 'bookingStatus_parked') {
-          this.parkPlace = '';
-        } else if (newStatusId === 'bookingStatus_checkedIn') {
-          // Reflect the vehicle details entered in the Check-In Details modal.
-          const vehicleUpdates: Record<string, string | null> = {};
-          if (extraFields?.plateNo !== undefined) vehicleUpdates['licensePlate'] = extraFields.plateNo;
-          if (extraFields?.carBrandId !== undefined) vehicleUpdates['vehicleBrandId'] = extraFields.carBrandId;
-          if (extraFields?.carModelId !== undefined) vehicleUpdates['vehicleModelId'] = extraFields.carModelId;
-          if (extraFields?.carColorId !== undefined) vehicleUpdates['vehicleColorId'] = extraFields.carColorId;
-          this.bookingForm.patchValue(vehicleUpdates, { emitEvent: false });
-          this.disableFieldsForParkedBooking();
-        } else if (newStatusId === 'bookingStatus_created') {
-          this.parkPlace = '';
-          this.enableFieldsForNonParkedBooking();
-          this.applyAirportDeliveryState();
-        }
-
-        Swal.fire({
-          toast: true,
-          position: 'top-end',
-          icon: 'success',
-          title: `Status updated to ${newStatusLabel}`,
-          showConfirmButton: false,
-          timer: 3000,
-          timerProgressBar: true,
-        });
-        onSuccess?.();
-      },
-      error: (err) => {
-        this.updatingStatus = false;
-        Swal.fire({
-          toast: true,
-          position: 'top-end',
-          icon: 'error',
-          title: err.error?.error || err.error?.message || 'Failed to update status',
-          showConfirmButton: false,
-          timer: 4000,
-          timerProgressBar: true,
-        });
-      },
-    });
-  }
-
-  onRevertStatus(targetStatusId: 'bookingStatus_created' | 'bookingStatus_checkedIn'): void {
-    if (!this.bookingId) return;
-    const toCreated = targetStatusId === 'bookingStatus_created';
-
-    Swal.fire({
-      title: toCreated ? 'Revert to Created?' : 'Revert to Checked-In?',
-      html: toCreated
-        ? 'This will change the booking status back to <strong>Created</strong>.<br><br><small class="text-muted">Note: The check-in details (km, keys, comments, parking place and check-in payment) will be cleared.</small>'
-        : 'This will change the booking status back to <strong>Checked-In</strong>.<br><br><small class="text-muted">Note: The parking place will be cleared. The check-in details stay.</small>',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'Yes, revert',
-      cancelButtonText: 'Cancel',
-      confirmButtonColor: PRIMARY_COLOR,
-    }).then((result) => {
-      if (result.isConfirmed) {
-        this.performStatusUpdate(targetStatusId, toCreated ? 'Created' : 'Checked-In');
-      }
-    });
   }
 
   private parseApiDate(dateStr: string): NgbDateStruct | null {

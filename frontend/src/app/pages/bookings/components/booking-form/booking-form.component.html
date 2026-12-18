@@ -32,55 +32,13 @@
           <div class="status-section">
             <div class="status-header">
               <span class="status-label">Booking Status:</span>
-              @if (currentStatusId === 'bookingStatus_completed' || isRegularUser) {
-                <span
-                  class="badge status-badge-large"
-                  [ngClass]="getStatusBadgeClass(currentStatusLabel)"
-                >
-                  {{ currentStatusLabel || '-' }}
-                </span>
-              } @else {
-                <div ngbDropdown placement="bottom-start">
-                  <button
-                    class="btn p-0 border-0 bg-transparent"
-                    ngbDropdownToggle
-                    [disabled]="updatingStatus"
-                  >
-                    <span
-                      class="badge status-badge-large status-clickable"
-                      [ngClass]="getStatusBadgeClass(currentStatusLabel)"
-                    >
-                      {{ currentStatusLabel || '-' }} <span class="status-arrow">▼</span>
-                    </span>
-                  </button>
-                  <div ngbDropdownMenu>
-                    @if (currentStatusId === 'bookingStatus_created') {
-                      <button ngbDropdownItem (click)="onStatusChange('bookingStatus_checkedIn')">
-                        <span class="badge bg-checked-in me-2">Checked-In</span> Mark as Checked-In
-                      </button>
-                    }
-                    @if (currentStatusId === 'bookingStatus_checkedIn') {
-                      <button ngbDropdownItem (click)="onStatusChange('bookingStatus_parked')">
-                        <span class="badge bg-info me-2">Parked</span> Mark as Parked
-                      </button>
-                      <button ngbDropdownItem (click)="onRevertStatus('bookingStatus_created')">
-                        <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
-                      </button>
-                    }
-                    @if (currentStatusId === 'bookingStatus_parked') {
-                      <button ngbDropdownItem (click)="onStatusChange('bookingStatus_completed')">
-                        <span class="badge bg-success me-2">Completed</span> Mark as Completed
-                      </button>
-                      <button ngbDropdownItem (click)="onRevertStatus('bookingStatus_checkedIn')">
-                        <span class="badge bg-checked-in me-2">Checked-In</span> Revert to Checked-In
-                      </button>
-                      <button ngbDropdownItem (click)="onRevertStatus('bookingStatus_created')">
-                        <span class="badge bg-warning text-dark me-2">Created</span> Revert to Created
-                      </button>
-                    }
-                  </div>
-                </div>
-              }
+              <!-- Status changes are made from the bookings list only. -->
+              <span
+                class="badge status-badge-large"
+                [ngClass]="getStatusBadgeClass(currentStatusLabel)"
+              >
+                {{ currentStatusLabel || '-' }}
+              </span>
             </div>
             @if (hasParkingPlace) {
               <div class="park-place-section">
