@@ -17,17 +17,41 @@
     (input)="onPlaceInput($event)"
     (paste)="$event.preventDefault()"
   />
+
+  @if (occupant(); as o) {
+    <div class="pp-warning" role="alert">
+      <div class="pp-warning-title">
+        ⚠ Place {{ place() }} is held by another car
+      </div>
+      <div class="pp-occupant">
+        <strong>{{ o.fullName || 'Unnamed booking' }}</strong>
+        @if (o.plateNo) {
+          <span class="pp-plate">{{ o.plateNo }}</span>
+        }
+        <div>Check-out: {{ occupantCheckOut ?? 'TBC' }}</div>
+      </div>
+      <div>
+        Has this car been moved to the pick-up area? If you continue, it will be moved to
+        <strong>A-000</strong> and this car will be parked at <strong>{{ place() }}</strong>.
+      </div>
+    </div>
+  }
 </div>
 
 <div class="modal-footer">
   @if (error()) {
     <div class="pp-error" role="alert">{{ error() }}</div>
   }
-  <button type="button" class="btn btn-secondary" [disabled]="submitting()" (click)="activeModal.dismiss()">Cancel</button>
-  <button type="button" class="btn btn-primary" [disabled]="submitting()" (click)="submit()">
-    @if (submitting()) {
-      <span class="spinner-border spinner-border-sm me-1"></span>
-    }
-    Submit
-  </button>
+  @if (occupant()) {
+    <button type="button" class="btn btn-secondary" (click)="cancelTakeOver()">Back</button>
+    <button type="button" class="btn btn-warning" (click)="confirmTakeOver()">Yes, move it</button>
+  } @else {
+    <button type="button" class="btn btn-secondary" [disabled]="submitting()" (click)="activeModal.dismiss()">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="submitting()" (click)="submit()">
+      @if (submitting()) {
+        <span class="spinner-border spinner-border-sm me-1"></span>
+      }
+      Submit
+    </button>
+  }
 </div>

@@ -64,3 +64,36 @@
   padding: 8px 12px;
   font-size: 13px;
 }
+
+.pp-warning {
+  margin-top: 12px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #78350f;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pp-warning-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.pp-occupant {
+  background: #fff;
+  border: 1px solid #fde68a;
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  color: #374151;
+}
+
+.pp-plate {
+  font-family: monospace;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid #d1d5db;
+  border-radius: 3px;
+}

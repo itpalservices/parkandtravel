@@ -719,7 +719,7 @@ export async function checkParkPlaceAvailability(
     }
     const { checkParkPlaceAvailability: checkFn } = await import('../services/bookings.service');
     const result = await checkFn(parkPlace, excludeBookingId);
-    res.json({ success: true, available: result.available });
+    res.json({ success: true, available: result.available, occupant: result.occupant });
   } catch (error) {
     console.error('Error checking park place availability:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -760,6 +760,10 @@ export async function updateParkedBooking(
       data: result,
     });
   } catch (error) {
+    if (error instanceof BookingStateError) {
+      res.status(409).json({ error: error.message });
+      return;
+    }
     console.error("Error updating parked booking:", error);
     res.status(500).json({ error: "Internal server error" });
   }
@@ -812,10 +816,16 @@ export async function updateBookingStatus(
     }
 
     const { id } = req.params;
-    const { bookingStatusId, parkPlace, applyExtraFee, keepKeys, mileageKm, parkingComments, plateNo, carBrandId, carModelId, carColorId, adults, actorName } = req.body;
+    const { bookingStatusId, parkPlace, applyExtraFee, keepKeys, mileageKm, parkingComments, plateNo, carBrandId, carModelId, carColorId, adults, actorName, moveOccupantId } = req.body;
 
     if (!isValidUUID(id)) {
       res.status(400).json({ error: "Invalid booking ID format" });
+      return;
+    }
+
+    // Parking only: the Parked booking staff confirmed was moved to the pick-up area, freeing parkPlace.
+    if (moveOccupantId !== undefined && (bookingStatusId !== 'bookingStatus_parked' || typeof moveOccupantId !== 'string' || !isValidUUID(moveOccupantId))) {
+      res.status(400).json({ error: "moveOccupantId is only valid when parking, as a booking ID" });
       return;
     }
 
@@ -868,7 +878,7 @@ export async function updateBookingStatus(
       plateNo,
       ...(vehicle ?? {}),
       adults,
-    }, actorName);
+    }, actorName, moveOccupantId);
 
     if (!result) {
       res.status(404).json({ error: "Booking not found or invalid status" });
@@ -886,6 +896,10 @@ export async function updateBookingStatus(
   } catch (error) {
     if (error instanceof VehicleValidationError) {
       res.status(400).json({ error: error.message });
+      return;
+    }
+    if (error instanceof BookingStateError) {
+      res.status(409).json({ error: error.message });
       return;
     }
     console.error("Error updating booking status:", error);

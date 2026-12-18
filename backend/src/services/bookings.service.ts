@@ -1659,7 +1659,8 @@ export async function updateBookingStatus(
   applyExtraFee?: boolean,
   extraFields?: ParkExtraFields,
   actorName?: string,
-): Promise<{ id: string; bookingStatusId: string; bookingStatus: string; parkPlace?: string; actualCheckIn?: string; actualCheckOut?: string; extraFee?: number } | null> {
+  moveOccupantId?: string,
+): Promise<{ id: string; bookingStatusId: string; bookingStatus: string; parkPlace?: string; actualCheckIn?: string; actualCheckOut?: string; extraFee?: number; movedToPickupBookingId?: string } | null> {
   if (!isValidUUID(id)) return null;
 
   const statusLabels: Record<string, string> = {
@@ -1762,11 +1763,39 @@ export async function updateBookingStatus(
     }
   }
 
+  let movedToPickupBookingId: string | undefined;
+
   if (bookingStatusId === 'bookingStatus_created') {
     await prisma.$transaction([
       prisma.checkinTransaction.deleteMany({ where: { bookingId: id } }),
       prisma.booking.update({ where: { id }, data: updateData }),
     ]);
+  } else if (bookingStatusId === 'bookingStatus_parked' && parkPlace) {
+    // Parking at a place another Parked booking holds is refused, unless staff confirmed that car
+    // (moveOccupantId) was moved to the pick-up area: it then gets PICKUP_AREA_PLACE and this car the
+    // place, both in one transaction. The lock serialises parkings at the same place, so two staff
+    // cannot park two cars there at once.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'parkPlace:' + parkPlace}))`;
+      const occupant = await findParkPlaceOccupant(tx, parkPlace, id);
+      if (occupant) {
+        if (occupant.id !== moveOccupantId) throw new BookingStateError(PLACE_OCCUPIED_MESSAGE);
+        const moved = await tx.booking.updateMany({
+          where: { id: occupant.id, parkPlace, bookingStatusId: 'bookingStatus_parked' },
+          data: { parkPlace: PICKUP_AREA_PLACE },
+        });
+        if (moved.count === 0) throw new BookingStateError(PLACE_OCCUPIED_MESSAGE);
+        movedToPickupBookingId = occupant.id;
+      }
+      // Only while still Checked-In, so a second park of the same car cannot overwrite the first.
+      const parked = await tx.booking.updateMany({
+        where: { id, bookingStatusId: 'bookingStatus_checkedIn' },
+        data: { bookingStatusId, parkPlace },
+      });
+      if (parked.count === 0) {
+        throw new BookingStateError('This booking was already parked or changed by someone else. Please reload the list.');
+      }
+    });
   } else {
     await prisma.booking.update({
       where: { id },
@@ -1782,6 +1811,7 @@ export async function updateBookingStatus(
     actualCheckIn: updateData.actualCheckIn instanceof Date ? updateData.actualCheckIn.toISOString() : undefined,
     actualCheckOut: actualCheckOutDate?.toISOString(),
     extraFee: calculatedExtraFee,
+    movedToPickupBookingId,
   };
 }
 
@@ -1837,8 +1867,13 @@ export async function updateParkedBooking(
 
   const updateData: Record<string, unknown> = {};
 
-  // The place exists only once the car is parked.
+  // The place exists only once the car is parked. Taking over another car's place is only offered
+  // when parking (Park popup), never here: an occupied place is refused.
   if (params.parkPlace !== undefined && existingBooking.bookingStatusId === 'bookingStatus_parked') {
+    if (params.parkPlace && params.parkPlace !== existingBooking.parkPlace
+        && await findParkPlaceOccupant(prisma, params.parkPlace, id)) {
+      throw new BookingStateError(PLACE_OCCUPIED_MESSAGE);
+    }
     updateData.parkPlace = params.parkPlace;
   }
 
@@ -1975,20 +2010,59 @@ export async function updateParkedBooking(
   };
 }
 
-export async function checkParkPlaceAvailability(
+/**
+ * The pick-up area. On the check-out day staff move a parked car from its place to the pick-up area;
+ * its booking stays Parked with this place, so any number of cars can be there at once and it is
+ * never "occupied".
+ */
+export const PICKUP_AREA_PLACE = 'A-000';
+
+/** The Parked booking currently holding a place, as shown to staff before they take the place over. */
+export interface ParkPlaceOccupant {
+  id: string;
+  fullName: string;
+  plateNo: string | null;
+  checkOutDate: string | null;
+  checkOutTime: string | null;
+}
+
+type PrismaClientOrTx = Pick<typeof prisma, 'booking'>;
+
+/** The Parked booking (other than excludeBookingId) holding parkPlace, if any. The pick-up area is never held. */
+async function findParkPlaceOccupant(
+  db: PrismaClientOrTx,
   parkPlace: string,
   excludeBookingId: string,
-): Promise<{ available: boolean }> {
-  const existing = await prisma.booking.findFirst({
+): Promise<ParkPlaceOccupant | null> {
+  if (parkPlace === PICKUP_AREA_PLACE) return null;
+  const occupant = await db.booking.findFirst({
     where: {
       parkPlace,
       bookingStatusId: 'bookingStatus_parked',
       id: { not: excludeBookingId },
       deleteflag: 0,
     },
+    select: { id: true, name: true, surname: true, plateNo: true, dateTo: true, timeTo: true },
   });
-  return { available: !existing };
+  if (!occupant) return null;
+  return {
+    id: occupant.id,
+    fullName: `${occupant.name ?? ''} ${occupant.surname ?? ''}`.trim(),
+    plateNo: occupant.plateNo,
+    checkOutDate: occupant.dateTo ? occupant.dateTo.toISOString().split('T')[0] : null,
+    checkOutTime: occupant.timeTo ? occupant.timeTo.toISOString().split('T')[1].substring(0, 5) : null,
+  };
 }
+
+export async function checkParkPlaceAvailability(
+  parkPlace: string,
+  excludeBookingId: string,
+): Promise<{ available: boolean; occupant: ParkPlaceOccupant | null }> {
+  const occupant = await findParkPlaceOccupant(prisma, parkPlace, excludeBookingId);
+  return { available: !occupant, occupant };
+}
+
+const PLACE_OCCUPIED_MESSAGE = 'This parking place is already occupied by another vehicle';
 
 /** A booking created without checkout details (dateTo null, price TBC) gets its checkout set to
  *  the moment it's actually checked out: dateTo = today, timeTo = now, and the price computed

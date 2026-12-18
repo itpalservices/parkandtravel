@@ -823,10 +823,12 @@ export class BookingsListComponent {
     newStatusId: string,
     newStatusLabel: string,
   ): Promise<void> {
-    const parkPlace = await openParkingPlaceModal(this.modalService, booking.id);
-    if (!parkPlace) return;
+    const choice = await openParkingPlaceModal(this.modalService, booking.id);
+    if (!choice) return;
+    const parkPlace = choice.place;
+    const extraFields = choice.moveOccupantId ? { moveOccupantId: choice.moveOccupantId } : undefined;
 
-    this.performStatusUpdate(booking, newStatusId, newStatusLabel, parkPlace, undefined, undefined, () => {
+    this.performStatusUpdate(booking, newStatusId, newStatusLabel, parkPlace, undefined, extraFields, () => {
       booking.parkPlace = parkPlace;
       this.bookingDocuments.afterParked(booking);
     });
@@ -931,10 +933,12 @@ export class BookingsListComponent {
         },
         error: (error) => {
           console.error('Error updating booking status:', error);
+          // 409: the booking or the place changed meanwhile; the server says what happened.
+          const conflict = error?.status === 409 && typeof error?.error?.error === 'string' ? error.error.error : null;
           Swal.fire({
             icon: 'error',
             title: 'Error',
-            text: 'Failed to update booking status. Please try again.',
+            text: conflict ?? 'Failed to update booking status. Please try again.',
             toast: true,
             position: 'top-end',
             showConfirmButton: false,

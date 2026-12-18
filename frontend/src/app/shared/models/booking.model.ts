@@ -221,4 +221,15 @@ export interface ParkExtraFields {
   carModelId?: string | null;
   carColorId?: string | null;
   adults?: number;
+  /** Parking only: the Parked booking holding the chosen place, which staff confirmed was moved to the pick-up area. */
+  moveOccupantId?: string;
+}
+
+/** The Parked booking holding a parking place (from the place availability check). */
+export interface ParkPlaceOccupant {
+  id: string;
+  fullName: string;
+  plateNo: string | null;
+  checkOutDate: string | null; // YYYY-MM-DD
+  checkOutTime: string | null; // HH:mm
 }

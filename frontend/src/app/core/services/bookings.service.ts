@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Booking, BookingsResponse, BookingResponse, BookingImageInfo, ParkExtraFields } from '../../shared/models/booking.model';
+import { Booking, BookingsResponse, BookingResponse, BookingImageInfo, ParkExtraFields, ParkPlaceOccupant } from '../../shared/models/booking.model';
 import { getApiBaseUrl } from '../utils/api-url.util';
 
 export interface BookingsQueryParams {
@@ -94,8 +94,8 @@ export class BookingsService {
     );
   }
 
-  checkParkPlaceAvailability(parkPlace: string, excludeBookingId: string): Observable<{ success: boolean; available: boolean }> {
-    return this.http.get<{ success: boolean; available: boolean }>(
+  checkParkPlaceAvailability(parkPlace: string, excludeBookingId: string): Observable<{ success: boolean; available: boolean; occupant?: ParkPlaceOccupant | null }> {
+    return this.http.get<{ success: boolean; available: boolean; occupant?: ParkPlaceOccupant | null }>(
       `${this.baseUrl}/check-park-place`,
       { params: { parkPlace, excludeBookingId } }
     );
