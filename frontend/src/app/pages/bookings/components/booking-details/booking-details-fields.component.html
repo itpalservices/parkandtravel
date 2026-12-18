@@ -39,7 +39,7 @@
           </div>
 
           <div class="form-group">
-            <label>Phone *</label>
+            <label>Phone{{ state.isCheckIn ? '' : ' *' }}</label>
             <div class="phone-input-group">
               <div ngbDropdown class="phone-code-dropdown">
                 <button
@@ -132,7 +132,7 @@
     <div class="form-section">
       <h3>Vehicle Information</h3>
 
-      @if (state.isRegularUser || (state.isAdminOrDriver && state.foundUserId)) {
+      @if (!state.isCheckIn && (state.isRegularUser || (state.isAdminOrDriver && state.foundUserId))) {
         <div class="form-group car-select-group">
           <label>Select Car *</label>
           @if (state.carsLoading) {
@@ -205,7 +205,7 @@
 
       <div class="form-row">
         <div class="form-group">
-          <label for="vehicleBrand">Vehicle Brand</label>
+          <label for="vehicleBrand">Vehicle Brand{{ state.isCheckIn ? ' *' : '' }}</label>
           <app-vehicle-select
             kind="brand"
             inputId="vehicleBrand"
@@ -233,7 +233,7 @@
 
       <div class="form-row">
         <div class="form-group">
-          <label for="licensePlate">License Plate</label>
+          <label for="licensePlate">License Plate{{ state.isCheckIn ? ' *' : '' }}</label>
           <input
             type="text"
             id="licensePlate"
@@ -247,7 +247,7 @@
           </app-form-field-error>
         </div>
         <div class="form-group">
-          <label for="vehicleColor">Vehicle Color</label>
+          <label for="vehicleColor">Vehicle Color{{ state.isCheckIn ? ' *' : '' }}</label>
           <app-vehicle-select
             kind="color"
             inputId="vehicleColor"
@@ -263,6 +263,8 @@
 
     <div class="form-section">
       <h3>Booking Details</h3>
+      <!-- Not at check-in: the customer has just arrived (the check-in date, time and drop-off stay as booked). -->
+      @if (!state.isCheckIn) {
 
       <div class="form-row">
         <div class="form-group">
@@ -339,6 +341,7 @@
         <app-form-field-error [control]="state.f['dropOffOption']" fieldName="Drop-off option">
         </app-form-field-error>
       </div>
+      }
 
       <div class="form-row mb-3">
         <div class="wash-service-toggle">

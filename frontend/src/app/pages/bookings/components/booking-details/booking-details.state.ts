@@ -30,7 +30,12 @@ interface UserSearchResponse {
 export enum FormType {
   NewBooking,
   ExistingBooking,
+  /** An existing Created booking, edited in the Check-In Details popup while checking it in. */
+  CheckIn,
 }
+
+/** Fields that don't change at check-in (the customer has just arrived). */
+const CHECK_IN_FIXED_FIELDS = ['checkInDate', 'checkInTime', 'dropOffOption'];
 
 /** Checked-In or Parked: the car is at the facility. */
 const AT_FACILITY_STATUS_IDS = ['bookingStatus_checkedIn', 'bookingStatus_parked'];
@@ -118,12 +123,15 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   /**
-   * Sets up the form. Call once, before the fields are shown. For 'edit', setBooking fills the form
-   * once the booking is loaded.
+   * Sets up the form. Call once, before the fields are shown. For 'edit' and 'checkIn', setBooking
+   * fills the form once the booking is loaded.
+   * 'checkIn' is 'edit' with the check-in rules: plate, brand and color required; email and phone
+   * editable only when the booking has none, without the customer search; past check-in dates
+   * allowed for drivers too.
    */
-  init(mode: 'create' | 'edit', bookingId: string | null): void {
-    this.formType = mode === 'edit' ? FormType.ExistingBooking : FormType.NewBooking;
-    this.bookingId = mode === 'edit' ? bookingId : null;
+  init(mode: 'create' | 'edit' | 'checkIn', bookingId: string | null): void {
+    this.formType = mode === 'checkIn' ? FormType.CheckIn : mode === 'edit' ? FormType.ExistingBooking : FormType.NewBooking;
+    this.bookingId = mode === 'create' ? null : bookingId;
 
     const today = this.calendar.getToday();
     const tomorrow = this.calendar.getNext(today, 'd', 1);
@@ -131,6 +139,16 @@ export class BookingDetailsState implements OnDestroy {
     // Check-out may be on the check-in day (its time must then be later); it defaults to that day.
     this.checkOutMinDate = today;
     this.initForm(tomorrow, tomorrow);
+
+    if (this.isCheckIn) {
+      // Every checked-in car must be identifiable (the model stays optional).
+      this.bookingForm.get('licensePlate')?.addValidators(Validators.required);
+      this.bookingForm.get('vehicleBrandId')?.addValidators(Validators.required);
+      this.bookingForm.get('vehicleColorId')?.addValidators(Validators.required);
+      // A missing phone may be filled in, but it doesn't block the check-in.
+      this.bookingForm.get('phone')?.removeValidators(Validators.required);
+      this.bookingForm.get('phoneCodeId')?.removeValidators(Validators.required);
+    }
   }
 
   /** Loads the lists the fields need and wires their listeners. Call once the user's role is known. */
@@ -175,8 +193,23 @@ export class BookingDetailsState implements OnDestroy {
     });
   }
 
+  /** An existing booking: edited on the booking form page, or in the Check-In Details popup. */
   get isEditMode(): boolean {
-    return this.formType === FormType.ExistingBooking;
+    return this.formType === FormType.ExistingBooking || this.formType === FormType.CheckIn;
+  }
+
+  get isCheckIn(): boolean {
+    return this.formType === FormType.CheckIn;
+  }
+
+  /**
+   * The price saved with the booking (null while the return details are unknown). The check-in
+   * payment is worked out from it, so it follows every change made in the fields.
+   */
+  get payableFinalPrice(): number | null {
+    return this.returnDetailsEnabled
+      ? (this.isAdmin ? this.adminDisplayedTotal() : this.displayedFinalPrice())
+      : null;
   }
 
   get isPriceTBC(): boolean {
@@ -189,7 +222,7 @@ export class BookingDetailsState implements OnDestroy {
    * Parked bookings save through /parked, which has no such restriction.
    */
   get isDriverBlockedPastBooking(): boolean {
-    if (!this.isEditMode || !this.isDriver || this.isAdmin || this.isBookingAtFacility) return false;
+    if (!this.isEditMode || this.isCheckIn || !this.isDriver || this.isAdmin || this.isBookingAtFacility) return false;
     const checkIn = this.existingBooking ? this.parseApiDate(this.existingBooking.dateFrom) : null;
     return !!checkIn && this.compareDates(checkIn, this.calendar.getToday()) < 0;
   }
@@ -275,8 +308,16 @@ export class BookingDetailsState implements OnDestroy {
     if (booking.email) {
       this.bookingForm.get('email')?.disable();
     }
-    this.bookingForm.get('phone')?.disable();
-    this.bookingForm.get('phoneCodeId')?.disable();
+    // At check-in a booking without a phone may get one; otherwise the phone is locked.
+    if (!this.isCheckIn || booking.mobile) {
+      this.bookingForm.get('phone')?.disable();
+      this.bookingForm.get('phoneCodeId')?.disable();
+    }
+    // At check-in the customer is here: the check-in date and time and how the car got here stay as
+    // booked (not shown, not sent). They keep their values for the price and the check-out rules.
+    if (this.isCheckIn) {
+      CHECK_IN_FIXED_FIELDS.forEach((field) => this.bookingForm.get(field)?.disable({ emitEvent: false }));
+    }
 
     if (this.isBookingAtFacility) {
       this.disableFieldsForParkedBooking();
@@ -432,7 +473,8 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   onEmailBlur(): void {
-    if (!this.isAdminOrDriver) return;
+    // No customer search at check-in: an email typed there is only saved on the booking.
+    if (!this.isAdminOrDriver || this.isCheckIn) return;
 
     const emailControl = this.bookingForm.get('email');
     const email = emailControl?.value?.trim().toLowerCase();
@@ -477,7 +519,8 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   onPhoneBlur(): void {
-    if (!this.isAdminOrDriver) return;
+    // No customer search at check-in: a phone typed there is only saved on the booking.
+    if (!this.isAdminOrDriver || this.isCheckIn) return;
 
     const phoneControl = this.bookingForm.get('phone');
     const phone = phoneControl?.value?.trim();
@@ -627,7 +670,8 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   private loadFoundUserCars(): void {
-    if (!this.foundUserId) return;
+    // At check-in there is no saved-cars dropdown: the vehicle fields stay editable as they are.
+    if (!this.foundUserId || this.isCheckIn) return;
     this.carsLoading = true;
     this.apiService
       .get<{
@@ -822,7 +866,8 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   private updateMinCheckInTime(): void {
-    if (this.isAdmin || this.availableAfterDays === 0) {
+    // At check-in the car is already here: its check-in time may well be earlier than now.
+    if (this.isAdmin || this.isCheckIn || this.availableAfterDays === 0) {
       this.minCheckInTime = '';
       return;
     }
@@ -938,6 +983,8 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   private applyAirportDeliveryState(): void {
+    // At check-in the drop-off option stays as booked (resetting it would drop a delivery fee).
+    if (this.isCheckIn) return;
     const dropOff = this.bookingForm.get('dropOffOption');
     if (!this.airportDeliveryEnabled) {
       dropOff?.setValue('self_drive', { emitEvent: false });
@@ -1064,7 +1111,7 @@ export class BookingDetailsState implements OnDestroy {
         if (this.existingBooking?.phoneCodeId) {
           const matchingCode = codes.find((c) => c.id === this.existingBooking!.phoneCodeId);
           if (matchingCode) {
-            this.selectPhoneCode(matchingCode, true);
+            this.selectPhoneCode(matchingCode, !this.isCheckIn || !!this.existingBooking!.mobile);
           }
           return;
         }
@@ -1205,15 +1252,19 @@ export class BookingDetailsState implements OnDestroy {
           ? this.formatDateForApi(formValue.checkOutDate)
           : null,
       checkOutTime: this.returnDetailsEnabled ? formValue.checkOutTime : null,
-      finalPrice: this.returnDetailsEnabled
-        ? (this.isAdmin ? this.adminDisplayedTotal() : this.displayedFinalPrice())
-        : null,
+      finalPrice: this.payableFinalPrice,
       deductedAmount: this.isAdmin ? this.deductedAmount : undefined,
       discountPercentage: this.isAdmin ? this.customerDiscountPercentage : undefined,
     };
 
     if (this.isAdminOrDriver) {
       booking['userId'] = this.foundUserId;
+    }
+
+    if (this.isCheckIn) {
+      delete booking['checkInDate'];
+      delete booking['checkInTime'];
+      delete booking['dropOffOption'];
     }
 
     return booking;

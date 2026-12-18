@@ -10,6 +10,7 @@ import {
   createBooking,
   updateBooking,
   updateBookingStatus,
+  checkInBookingHandler,
   updateBookingNote,
   updateParkedBooking,
   checkParkPlaceAvailability,
@@ -47,6 +48,7 @@ router.post("/undelivered-receipts/dismiss", checkJwt, dismissUndeliveredReceipt
 router.get("/:id", checkJwt, getBooking);
 router.put("/:id", checkJwt, updateBooking);
 router.patch("/:id/status", checkJwt, updateBookingStatus);
+router.post("/:id/check-in", checkJwt, checkInBookingHandler);
 router.patch("/:id/parked", checkJwt, updateParkedBooking);
 router.patch("/:id/notes", checkJwt, updateBookingNote);
 router.put("/:id/delete", checkJwt, deleteBooking);

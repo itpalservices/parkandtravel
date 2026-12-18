@@ -791,33 +791,31 @@ export class BookingsListComponent {
     newStatusId: string,
     newStatusLabel: string,
   ): Promise<void> {
-    const result = await openCheckInDetailsModal(
-      this.modalService,
-      {
-        id: booking.id,
-        userId: booking.userId,
-        email: booking.email,
-        finalPrice: booking.finalPrice,
-        paidAmount: booking.paidAmount,
-        walleePaidAmount: booking.walleePaidAmount,
-        plateNo: booking.plateNo,
-        carBrandId: booking.carBrandId,
-        carModelId: booking.carModelId,
-        carColorId: booking.carColorId,
-        adults: booking.adults,
-      },
-      this.isDriver,
-    );
+    // The popup saves the booking's changes and checks it in (all or nothing); what is left here is
+    // what follows a check-in: photos, the check-in payment and the receipts.
+    const result = await openCheckInDetailsModal(this.modalService, booking.id, this.isDriver);
     if (!result) return;
 
-    const { extraFields, files, checkinPayment } = result;
-    const actorName = this.userProfileService.getDisplayName() || undefined;
-    this.performStatusUpdate(booking, newStatusId, newStatusLabel, undefined, undefined, extraFields, () => {
-      if (files.length > 0) {
-        this.uploadBookingImages(booking.id, files);
-      }
-      this.bookingDocuments.afterCheckIn(booking, checkinPayment, actorName);
+    booking.bookingStatusId = newStatusId;
+    booking.bookingStatus = newStatusLabel;
+    Swal.fire({
+      icon: 'success',
+      title: 'Status Updated',
+      text: `Booking status changed to "${newStatusLabel}"`,
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 3000,
+      timerProgressBar: true,
     });
+    this.bookingUpdated.emit();
+
+    const { email, files, checkinPayment } = result;
+    if (files.length > 0) {
+      this.uploadBookingImages(booking.id, files);
+    }
+    const actorName = this.userProfileService.getDisplayName() || undefined;
+    this.bookingDocuments.afterCheckIn({ id: booking.id, email: email ?? booking.email }, checkinPayment, actorName);
   }
 
   private async showParkingPlaceModal(

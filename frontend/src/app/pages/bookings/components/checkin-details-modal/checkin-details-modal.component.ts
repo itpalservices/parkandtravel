@@ -1,29 +1,16 @@
-import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, DoCheck, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, take } from 'rxjs';
 import Swal from 'sweetalert2';
 import { ApiService } from '../../../../core/services/api.service';
+import { RoleService } from '../../../../core/services/role.service';
 import { SettingsService } from '../../../../core/services/settings.service';
-import { VehicleSelectComponent } from '../../../../shared/components/vehicle-select/vehicle-select.component';
-import { UppercaseInputDirective } from '../../../../shared/directives/uppercase-input.directive';
-import { ParkExtraFields } from '../../../../shared/models/booking.model';
+import { UserProfileService } from '../../../../core/services/user-profile.service';
+import { BookingDetails } from '../../../../shared';
 import { compressImageFile } from '../../../../shared/utils/image-compression.util';
-
-/** What the modal needs to know about the booking being checked in. */
-export interface CheckInDetailsBooking {
-  id: string;
-  userId?: string | null;
-  email?: string | null;
-  finalPrice?: number | null;
-  paidAmount?: number | null;
-  walleePaidAmount?: number | null;
-  plateNo?: string | null;
-  carBrandId?: string | null;
-  carModelId?: string | null;
-  carColorId?: string | null;
-  adults?: number | null;
-}
+import { BookingDetailsState } from '../booking-details/booking-details.state';
+import { BookingDetailsFieldsComponent } from '../booking-details/booking-details-fields.component';
 
 export interface CheckinPaymentInput {
   amount: number;
@@ -33,29 +20,34 @@ export interface CheckinPaymentInput {
   sendEmail?: boolean;
 }
 
+/** What the caller still has to do once the booking is checked in. */
 export interface CheckInDetailsResult {
-  extraFields: ParkExtraFields;
+  /** The booking's email after the check-in (it may have been filled in there), for the receipts. */
+  email: string | null;
   files: File[];
   checkinPayment: CheckinPaymentInput | null;
 }
 
 /**
- * Opens the "Check-In Details" modal (status Created -> Checked-In). Resolves with what was entered,
- * or null when it was cancelled. The caller does the status update, payment and photo upload.
+ * Opens the "Check-In Details" popup (status Created -> Checked-In): the whole booking, editable with
+ * the booking form's rules, plus the check-in details. On Submit the popup saves the booking and
+ * checks it in (POST /bookings/:id/check-in, all or nothing) and resolves with what is left for the
+ * caller: photos to upload and the check-in payment to record. Resolves null when cancelled.
  * The parking place is asked later, by the Parking Place modal (Checked-In -> Parked).
  */
 export async function openCheckInDetailsModal(
   modalService: NgbModal,
-  booking: CheckInDetailsBooking,
+  bookingId: string,
   isDriver: boolean,
 ): Promise<CheckInDetailsResult | null> {
   const ref = modalService.open(CheckInDetailsModalComponent, {
+    size: 'xl',
     centered: true,
     scrollable: true,
     backdrop: 'static',
     windowClass: 'checkin-details-modal-window',
   });
-  (ref.componentInstance as CheckInDetailsModalComponent).init(booking, isDriver);
+  (ref.componentInstance as CheckInDetailsModalComponent).init(bookingId, isDriver);
   try {
     return (await ref.result) ?? null;
   } catch {
@@ -74,29 +66,36 @@ interface PickedImage {
 @Component({
   selector: 'app-checkin-details-modal',
   standalone: true,
-  imports: [ReactiveFormsModule, VehicleSelectComponent, UppercaseInputDirective],
+  imports: [ReactiveFormsModule, BookingDetailsFieldsComponent],
+  providers: [BookingDetailsState],
   templateUrl: './checkin-details-modal.component.html',
   styleUrls: ['./checkin-details-modal.component.scss'],
 })
-export class CheckInDetailsModalComponent implements OnDestroy {
+export class CheckInDetailsModalComponent implements DoCheck, OnDestroy {
   /** Sanity ceiling before compression even starts (compression brings photos down to size). */
   private static readonly MAX_RAW_IMAGE_SIZE = 25 * 1024 * 1024;
 
   readonly activeModal = inject(NgbActiveModal);
+  /** The booking's fields and their rules, shared with the booking form page. */
+  readonly state = inject(BookingDetailsState);
   private readonly apiService = inject(ApiService);
   private readonly settingsService = inject(SettingsService);
+  private readonly roleService = inject(RoleService);
+  private readonly userProfileService = inject(UserProfileService);
 
-  booking!: CheckInDetailsBooking;
+  booking!: BookingDetails;
   isDriver = false;
 
   readonly loading = signal(true);
+  /** The booking could not be loaded, or is no longer Created: nothing can be submitted. */
+  readonly blocked = signal(false);
   readonly submitting = signal(false);
   readonly submitted = signal(false);
   readonly error = signal<string | null>(null);
   readonly images = signal<PickedImage[]>([]);
   readonly dragOver = signal(false);
 
-  // Payment state, worked out in init()
+  // Payment state, worked out from the live price (refreshPayment)
   readonly paymentSection = signal<PaymentSection>('none');
   readonly mandatory = signal(false);
   readonly paymentOpen = signal(false);
@@ -107,13 +106,12 @@ export class CheckInDetailsModalComponent implements OnDestroy {
   paidMessage = '';
   previousPaymentsInfo = '';
   remaining = 0;
+  /** The price the payment section was last worked out for (undefined: not yet). */
+  private paymentPrice: number | null | undefined = undefined;
 
+  /** The check-in details; the booking's own fields are in state.bookingForm. */
   readonly form = new FormGroup({
     mileageKm: new FormControl<number | null>(null, [Validators.min(0)]),
-    plateNo: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    carBrandId: new FormControl<string | null>(null, Validators.required),
-    carModelId: new FormControl<string | null>(null),
-    carColorId: new FormControl<string | null>(null, Validators.required),
     adults: new FormControl<number | null>(1, [Validators.required, Validators.min(1)]),
     keepKeys: new FormControl(false, { nonNullable: true }),
     parkingComments: new FormControl('', { nonNullable: true }),
@@ -127,7 +125,6 @@ export class CheckInDetailsModalComponent implements OnDestroy {
   });
 
   private readonly paymentValue = signal(this.payment.getRawValue());
-  readonly brandId = signal<string | null>(null);
 
   /** Amount below what is due (and not complimentary): ask whether the rest is a discount. */
   readonly showDiscountQuestion = computed(() => {
@@ -139,7 +136,6 @@ export class CheckInDetailsModalComponent implements OnDestroy {
   readonly isCash = computed(() => this.paymentValue().paymentMethod === 'cash');
 
   constructor() {
-    this.form.controls.carBrandId.valueChanges.subscribe((id) => this.brandId.set(id));
     this.payment.valueChanges.subscribe(() => {
       this.paymentValue.set(this.payment.getRawValue());
       if (!this.showDiscountQuestion() && this.payment.controls.discount.value !== null) {
@@ -152,17 +148,32 @@ export class CheckInDetailsModalComponent implements OnDestroy {
     this.images().forEach((img) => URL.revokeObjectURL(img.url));
   }
 
-  async init(booking: CheckInDetailsBooking, isDriver: boolean): Promise<void> {
-    this.booking = booking;
+  /** The payment follows the booking's price: work it out again whenever the price changes. */
+  ngDoCheck(): void {
+    if (this.loading() || this.blocked()) return;
+    if (this.state.payableFinalPrice !== this.paymentPrice) this.refreshPayment();
+  }
+
+  async init(bookingId: string, isDriver: boolean): Promise<void> {
     this.isDriver = isDriver;
-    this.form.patchValue({
-      plateNo: (booking.plateNo || '').toUpperCase(),
-      carBrandId: booking.carBrandId ?? null,
-      carModelId: booking.carModelId ?? null,
-      carColorId: booking.carColorId ?? null,
-      adults: booking.adults || 1,
-    });
-    this.brandId.set(booking.carBrandId ?? null);
+    this.state.init('checkIn', bookingId);
+
+    let booking: BookingDetails;
+    try {
+      await firstValueFrom(this.roleService.getUserRole().pipe(take(1)));
+      this.state.start();
+      booking = await firstValueFrom(this.apiService.get<BookingDetails>(`/bookings/${bookingId}`));
+    } catch {
+      this.blockWith('The booking could not be loaded. Please close this window and try again.');
+      return;
+    }
+    if (booking.bookingStatusId !== 'bookingStatus_created') {
+      this.blockWith(`This booking is ${booking.bookingStatus || 'no longer Created'} and cannot be checked in. Please reload the bookings.`);
+      return;
+    }
+    this.booking = booking;
+    this.state.setBooking(booking);
+    this.form.patchValue({ adults: booking.adults || 1 });
 
     let mandatoryCheckInPayment = false;
     let exemptMandatoryPayment = false;
@@ -185,16 +196,32 @@ export class CheckInDetailsModalComponent implements OnDestroy {
     // The mandatory toggle only binds drivers: admins always see check-in payment as optional,
     // since they have full discretion over amount/discount/complimentary.
     this.mandatory.set(isDriver && mandatoryCheckInPayment && !exemptMandatoryPayment);
-    this.setUpPayment(latestPaymentDate);
+    this.paidDate = latestPaymentDate ? new Date(latestPaymentDate).toLocaleDateString() : '';
+    this.paymentOpen.set(this.mandatory());
+    this.refreshPayment();
     this.loading.set(false);
   }
 
-  private setUpPayment(latestPaymentDate: string | null): void {
-    const finalPrice = this.booking.finalPrice ?? null;
+  private blockWith(message: string): void {
+    this.error.set(message);
+    this.blocked.set(true);
+    this.loading.set(false);
+  }
+
+  /**
+   * Works out the payment section from the booking's current price (it changes with the dates,
+   * parking type, wash, delivery and the admin's manual discount) and what was already paid.
+   * The amount is pre-filled again with what is now due.
+   */
+  private refreshPayment(): void {
+    const finalPrice = this.state.payableFinalPrice;
+    this.paymentPrice = finalPrice;
     const paidAmount = this.booking.paidAmount ?? 0;
     this.walleePaid = this.booking.walleePaidAmount ?? 0;
     this.checkinPaid = paidAmount - this.walleePaid;
-    this.paidDate = latestPaymentDate ? new Date(latestPaymentDate).toLocaleDateString() : '';
+    this.paidMessage = '';
+    this.previousPaymentsInfo = '';
+    this.remaining = 0;
     const at = this.paidDate ? ` at ${this.paidDate}` : '';
 
     if (finalPrice === null) {
@@ -223,15 +250,20 @@ export class CheckInDetailsModalComponent implements OnDestroy {
     } else {
       this.prefilledAmount = finalPrice;
     }
-    this.payment.controls.amount.setValue(parseFloat(this.prefilledAmount.toFixed(2)));
+    // Complimentary keeps its 0; otherwise the amount is what is now due.
+    if (this.payment.controls.paymentMethod.value !== 'complimentary') {
+      this.payment.controls.amount.setValue(parseFloat(this.prefilledAmount.toFixed(2)));
+    }
     // Drivers collect exactly the pre-filled amount; only the payment method is theirs to choose.
     if (this.isDriver) this.payment.controls.amount.disable();
-    this.paymentOpen.set(this.mandatory());
+    if (this.mandatory()) this.paymentOpen.set(true);
     this.paymentSection.set('fields');
+    this.paymentValue.set(this.payment.getRawValue());
   }
 
+  /** The email receipts go to: the one on the booking, or the one just filled in. */
   get customerEmail(): string {
-    return this.booking?.email || '';
+    return (this.state.bookingForm.getRawValue().email || '').trim() || this.booking?.email || '';
   }
 
   togglePayment(): void {
@@ -308,20 +340,32 @@ export class CheckInDetailsModalComponent implements OnDestroy {
 
   // ---- Submit ----
 
-  hasError(name: 'plateNo' | 'carBrandId' | 'carColorId' | 'adults'): boolean {
+  hasError(name: 'adults'): boolean {
     const control = this.form.controls[name];
     return control.invalid && (control.touched || this.submitted());
   }
 
   async submit(): Promise<void> {
-    if (this.submitting() || this.loading()) return;
+    if (this.submitting() || this.loading() || this.blocked()) return;
     this.submitted.set(true);
     this.error.set(null);
-    const v = this.form.getRawValue();
 
-    if (!v.plateNo.trim()) return this.fail('Plate number is required');
-    if (!v.carBrandId) return this.fail('Car brand is required');
-    if (!v.carColorId) return this.fail('Car color is required');
+    // The booking's fields: same rules as the booking form, plus the check-in ones.
+    const bookingForm = this.state.bookingForm;
+    if (bookingForm.invalid) {
+      Object.keys(bookingForm.controls).forEach((key) => bookingForm.get(key)?.markAsTouched());
+      return this.fail('Some booking details are missing or invalid. Please check the highlighted fields.');
+    }
+    if (this.state.checkingAvailability) return this.fail('Still checking availability, please try again in a moment');
+    if (this.state.availabilityResult && !this.state.availabilityResult.available) {
+      return this.fail(this.state.availabilityError || 'No parking spots available for the selected dates');
+    }
+    const bookingValue = bookingForm.getRawValue();
+    if ((bookingValue.phone || '').trim() && !bookingValue.phoneCodeId) {
+      return this.fail('Please select the phone country code');
+    }
+
+    const v = this.form.getRawValue();
     const adults = Number(v.adults);
     if (v.adults === null || isNaN(adults) || adults < 1) return this.fail('Adults is required (minimum 1)');
 
@@ -329,17 +373,26 @@ export class CheckInDetailsModalComponent implements OnDestroy {
     if (typeof payment === 'string') return this.fail(payment);
 
     const mileage = v.mileageKm === null || (v.mileageKm as unknown) === '' ? undefined : Math.trunc(Number(v.mileageKm));
+    this.submitting.set(true);
+    try {
+      await firstValueFrom(
+        this.apiService.post(`/bookings/${this.booking.id}/check-in`, {
+          booking: this.state.buildBookingPayload(),
+          checkIn: {
+            mileageKm: mileage !== undefined && !isNaN(mileage) ? mileage : undefined,
+            adults: Math.trunc(adults),
+            keepKeys: v.keepKeys,
+            parkingComments: v.parkingComments.trim() || undefined,
+          },
+          actorName: this.userProfileService.getDisplayName() || undefined,
+        }),
+      );
+    } catch (err: any) {
+      return this.fail(err?.error?.error || err?.error?.message || 'The booking could not be checked in. Please try again.');
+    }
+
     const result: CheckInDetailsResult = {
-      extraFields: {
-        mileageKm: mileage !== undefined && !isNaN(mileage) ? mileage : undefined,
-        plateNo: v.plateNo.trim().toUpperCase(),
-        carBrandId: v.carBrandId,
-        carModelId: v.carModelId ?? null,
-        carColorId: v.carColorId,
-        adults: Math.trunc(adults),
-        keepKeys: v.keepKeys,
-        parkingComments: v.parkingComments.trim() || undefined,
-      },
+      email: this.customerEmail || null,
       files: this.images().map((img) => img.file),
       checkinPayment: payment,
     };

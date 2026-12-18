@@ -15,6 +15,9 @@ import {
   createBooking as createBookingService,
   updateBooking as updateBookingService,
   updateBookingStatus as updateBookingStatusService,
+  checkInBooking as checkInBookingService,
+  BookingStateError,
+  BookingValidationError,
   updateBookingNote as updateBookingNoteService,
   stageBookingUpdate as stageBookingUpdateService,
   estimateExtraFee as estimateExtraFeeService,
@@ -612,7 +615,7 @@ export async function updateBooking(
       data: result,
     });
   } catch (error) {
-    if (error instanceof VehicleValidationError) {
+    if (error instanceof VehicleValidationError || error instanceof BookingValidationError) {
       res.status(400).json({ error: error.message });
       return;
     }
@@ -886,6 +889,153 @@ export async function updateBookingStatus(
       return;
     }
     console.error("Error updating booking status:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+const isBlank = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Check-in from the Check-In Details popup: the booking's latest details plus the check-in fields,
+ * saved together (see checkInBooking). Body: { booking: same fields as PUT /bookings/:id,
+ * checkIn: { mileageKm, keepKeys, parkingComments, adults }, actorName }.
+ * Rules at check-in: admins and drivers, past check-in dates allowed for both; the customer's name
+ * and linked account, the check-in date and time and the drop-off option never change; email and
+ * phone can only be filled in when the booking has none.
+ * The check-in payment is recorded afterwards, as before (POST /:id/checkin-payment).
+ */
+export async function checkInBookingHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const authUser = req.authUser as AuthUser | undefined;
+    if (!authUser || authUser.role === "user") {
+      res.status(403).json({ error: "Admin or driver role required" });
+      return;
+    }
+
+    const { id } = req.params;
+    if (!isValidUUID(id)) {
+      res.status(400).json({ error: "Invalid booking ID format" });
+      return;
+    }
+
+    const existing = await getBookingById(id);
+    if (!existing) {
+      res.status(404).json({ error: "Booking not found" });
+      return;
+    }
+
+    const b = (req.body?.booking ?? {}) as Record<string, any>;
+    const c = (req.body?.checkIn ?? {}) as Record<string, any>;
+    const actorName = typeof req.body?.actorName === "string" ? req.body.actorName : undefined;
+
+    if (b.checkOutDate && !isValidDateFormat(b.checkOutDate)) {
+      res.status(400).json({ error: "checkOutDate must be a valid date in YYYY-MM-DD format" });
+      return;
+    }
+    // The check-in date, time and drop-off option don't change at check-in (the customer is here):
+    // the check-out is checked against the stored check-in.
+    const checkOutOrderError = getCheckOutOrderError(existing.dateFrom, existing.timeFrom, b.checkOutDate, b.checkOutTime);
+    if (checkOutOrderError) {
+      res.status(400).json({ error: checkOutOrderError });
+      return;
+    }
+
+    // The plate that will be stored must not be empty.
+    const plate = b.licensePlate !== undefined ? b.licensePlate : existing.plateNo;
+    if (isBlank(plate)) {
+      res.status(400).json({ error: "Plate number is required when checking in" });
+      return;
+    }
+
+    // Email / phone: only filled in when the booking has none (no customer search or linking).
+    let email: string | undefined;
+    if (isBlank(existing.email) && !isBlank(b.email)) {
+      email = String(b.email).trim();
+      if (!EMAIL_RE.test(email)) {
+        res.status(400).json({ error: "Please enter a valid email address" });
+        return;
+      }
+    }
+    let phone: string | undefined;
+    let phoneCodeId: string | null | undefined;
+    if (isBlank(existing.mobile) && !isBlank(b.phone)) {
+      phone = String(b.phone).trim();
+      if (!/^[0-9]{6,15}$/.test(phone)) {
+        res.status(400).json({ error: "Please enter a valid phone number (digits only)" });
+        return;
+      }
+      phoneCodeId = b.phoneCodeId ?? undefined;
+    }
+
+    let mileageKm: number | undefined;
+    if (!isBlank(c.mileageKm)) {
+      mileageKm = Math.trunc(Number(c.mileageKm));
+      if (isNaN(mileageKm) || mileageKm < 0) {
+        res.status(400).json({ error: "Km must be a number of 0 or more" });
+        return;
+      }
+    }
+    let adults: number | undefined;
+    if (!isBlank(c.adults)) {
+      adults = Math.trunc(Number(c.adults));
+      if (isNaN(adults) || adults < 1) {
+        res.status(400).json({ error: "Adults is required (minimum 1)" });
+        return;
+      }
+    }
+
+    const isAdmin = authUser.role === "admin";
+    const result = await checkInBookingService(
+      id,
+      {
+        // Not fullName or userId: the customer and their account stay as they are.
+        email,
+        phone,
+        phoneCodeId,
+        licensePlate: b.licensePlate,
+        vehicleBrandId: b.vehicleBrandId,
+        vehicleModelId: b.vehicleModelId,
+        vehicleColorId: b.vehicleColorId,
+        flightNumber: b.flightNumber,
+        // Not checkInDate, checkInTime or dropOffOption: they stay as booked.
+        checkOutDate: b.checkOutDate,
+        checkOutTime: b.checkOutTime,
+        parkingTypeId: b.parkingTypeId,
+        washService: b.washService,
+        finalPrice: b.finalPrice,
+        deductedAmount: isAdmin && !isBlank(b.deductedAmount) ? Number(b.deductedAmount) : undefined,
+        discountPercentage: isAdmin && !isBlank(b.discountPercentage) ? Number(b.discountPercentage) : undefined,
+      },
+      {
+        keepKeys: typeof c.keepKeys === "boolean" ? c.keepKeys : undefined,
+        mileageKm,
+        parkingComments: typeof c.parkingComments === "string" ? c.parkingComments : undefined,
+        adults,
+      },
+      actorName,
+    );
+
+    if (!result) {
+      res.status(404).json({ error: "Booking not found" });
+      return;
+    }
+
+    if (authUser.sub) {
+      updateShiftActivity(authUser.sub);
+    }
+
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof VehicleValidationError || error instanceof BookingValidationError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    if (error instanceof BookingStateError) {
+      res.status(409).json({ error: error.message });
+      return;
+    }
+    console.error("Error checking in booking:", error);
     res.status(500).json({ error: "Internal server error" });
   }
 }

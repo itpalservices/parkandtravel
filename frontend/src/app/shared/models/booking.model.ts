@@ -150,6 +150,7 @@ export interface BookingDetails {
   paymentStatus: 'paid' | 'partial' | 'overpaid' | 'unpaid' | null;
   isPrepaid: boolean;
   walleePayment: { amount: number; createdAt: string } | null;
+  adults?: number | null;
 }
 
 export interface DateRangeFilter {

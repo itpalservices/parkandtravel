@@ -6,42 +6,27 @@
 <div class="modal-body">
   @if (loading()) {
     <div class="text-center py-4"><span class="spinner-border text-secondary"></span></div>
-  } @else {
+  } @else if (!blocked()) {
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <!-- The whole booking, with the booking form's rules (plus the check-in ones). -->
+      <app-booking-details-fields />
+
+      <div class="pd-section">
+        <h3 class="pd-section-title">Check-In Details</h3>
       <div class="row g-3 mb-3">
-        <div class="col-6">
-          <label class="pd-label" for="pd-plate">Plate No. <span class="req">*</span></label>
-          <input id="pd-plate" class="form-control" placeholder="Plate number" formControlName="plateNo" appUppercase
-                 [class.is-invalid]="hasError('plateNo')" />
-        </div>
         <div class="col-6">
           <label class="pd-label" for="pd-mileage">Km</label>
           <input id="pd-mileage" class="form-control" type="number" min="0" placeholder="Mileage" formControlName="mileageKm" />
         </div>
-        <div class="col-sm-6">
-          <label class="pd-label" for="pd-brand">Car Brand <span class="req">*</span></label>
-          <app-vehicle-select kind="brand" inputId="pd-brand" formControlName="carBrandId" [allowAdd]="true"
-                              [invalid]="hasError('carBrandId')"></app-vehicle-select>
-        </div>
-        <div class="col-sm-6">
-          <label class="pd-label" for="pd-model">Car Model</label>
-          <app-vehicle-select kind="model" inputId="pd-model" formControlName="carModelId" [brandId]="brandId()"
-                              [allowAdd]="true"></app-vehicle-select>
-        </div>
-        <div class="col-sm-6">
-          <label class="pd-label" for="pd-color">Car Color <span class="req">*</span></label>
-          <app-vehicle-select kind="color" inputId="pd-color" formControlName="carColorId" [allowAdd]="true"
-                              [invalid]="hasError('carColorId')"></app-vehicle-select>
-        </div>
-      </div>
-
-      <div class="row g-3 mb-3">
         <div class="col-6">
           <label class="pd-label" for="pd-adults">Adults <span class="req">*</span></label>
           <input id="pd-adults" class="form-control" type="number" min="1" max="20" formControlName="adults"
                  [class.is-invalid]="hasError('adults')" />
         </div>
-        <div class="col-6 d-flex align-items-end pb-2">
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-12">
           <label class="pd-check">
             <input type="checkbox" formControlName="keepKeys" />
             Customer Keep Keys
@@ -145,6 +130,7 @@
           </div>
         }
       }
+      </div>
 
       <button type="submit" class="d-none" aria-hidden="true" tabindex="-1"></button>
     </form>
@@ -156,7 +142,7 @@
     <div class="pd-error me-auto" role="alert">{{ error() }}</div>
   }
   <button type="button" class="btn btn-secondary" [disabled]="submitting()" (click)="activeModal.dismiss()">Cancel</button>
-  <button type="button" class="btn btn-primary" [disabled]="loading() || submitting()" (click)="submit()">
+  <button type="button" class="btn btn-primary" [disabled]="loading() || submitting() || blocked()" (click)="submit()">
     @if (submitting()) {
       <span class="spinner-border spinner-border-sm me-1"></span>
     }

@@ -5,6 +5,7 @@ import {
   validateVehicleIds,
   vehicleColumnsSql,
   vehicleJoinsSql,
+  VehicleRequirements,
 } from "./vehicles.service";
 import {
   getDayEndMinutes,
@@ -1048,18 +1049,22 @@ function mergeVehicleIds(
   };
 }
 
-export async function updateBooking(
-  id: string,
+/** A booking change that breaks a rule (e.g. no parking spot left): its message is for the user. */
+export class BookingValidationError extends Error {}
+
+type StoredBooking = NonNullable<Awaited<ReturnType<typeof prisma.booking.findUnique>>>;
+
+/**
+ * Checks a booking change and works out the columns to write: availability, vehicle ids, dates and
+ * the price. Writes nothing. Shared by the booking update and the check-in.
+ * `vehicleRequired`: vehicle fields that must be set after the change (checked even if none is sent).
+ */
+async function prepareBookingUpdate(
+  existingBooking: StoredBooking,
   params: UpdateBookingParams,
-): Promise<{ id: string; finalPrice: number | null; requiresPayment: boolean; differenceAmount: number } | null> {
-  if (!isValidUUID(id)) return null;
-
-  const existingBooking = await prisma.booking.findUnique({
-    where: { id },
-  });
-
-  if (!existingBooking) return null;
-
+  vehicleRequired?: VehicleRequirements,
+) {
+  const id = existingBooking.id;
   const checkInDateStr = params.checkInDate || existingBooking.dateFrom.toISOString().split("T")[0];
   const checkOutDateStr = params.checkOutDate !== undefined
     ? (params.checkOutDate || null)
@@ -1075,7 +1080,7 @@ export async function updateBooking(
     );
 
     if (!availability.available) {
-      throw new Error(availability.message || "No parking spots available for the selected dates");
+      throw new BookingValidationError(availability.message || "No parking spots available for the selected dates");
     }
   }
 
@@ -1091,8 +1096,8 @@ export async function updateBooking(
   if (params.phone !== undefined) updateData.mobile = params.phone;
   if (params.phoneCodeId !== undefined) updateData.phoneCodeId = params.phoneCodeId || null;
   if (params.licensePlate !== undefined) updateData.plateNo = normalizePlate(params.licensePlate);
-  if (hasVehicleChange(params)) {
-    Object.assign(updateData, await validateVehicleIds(mergeVehicleIds(params, existingBooking)));
+  if (hasVehicleChange(params) || vehicleRequired) {
+    Object.assign(updateData, await validateVehicleIds(mergeVehicleIds(params, existingBooking), vehicleRequired));
   }
   if (params.flightNumber !== undefined) updateData.returnFlight = params.flightNumber;
   if (params.dropOffOption !== undefined) updateData.dropOffOption = params.dropOffOption;
@@ -1152,6 +1157,24 @@ export async function updateBooking(
     }
   }
   updateData.finalPrice = finalPrice;
+
+  return { updateData, finalPrice, checkInDateStr, checkOutDateStr, parkingTypeId, washService };
+}
+
+export async function updateBooking(
+  id: string,
+  params: UpdateBookingParams,
+): Promise<{ id: string; finalPrice: number | null; requiresPayment: boolean; differenceAmount: number } | null> {
+  if (!isValidUUID(id)) return null;
+
+  const existingBooking = await prisma.booking.findUnique({
+    where: { id },
+  });
+
+  if (!existingBooking) return null;
+
+  const { updateData, finalPrice, checkInDateStr, checkOutDateStr, parkingTypeId, washService } =
+    await prepareBookingUpdate(existingBooking, params);
 
   const updatedBooking = await prisma.booking.update({
     where: { id },
@@ -1563,6 +1586,65 @@ export const AT_FACILITY_STATUSES = ['bookingStatus_checkedIn', 'bookingStatus_p
 
 export function isStatusTransitionAllowed(from: string | null | undefined, to: string): boolean {
   return !!from && (ALLOWED_STATUS_TRANSITIONS[from] ?? []).includes(to);
+}
+
+/** What staff record about the car at check-in, besides the booking's own fields. */
+export interface CheckInFields {
+  keepKeys?: boolean;
+  mileageKm?: number;
+  parkingComments?: string;
+  adults?: number;
+}
+
+/** The booking was not Created when the check-in was written (e.g. someone else checked it in first). */
+export class BookingStateError extends Error {}
+
+/**
+ * Check-in (Created -> Checked-In) with the booking's latest details, as one write: the booking's
+ * changes (same checks as updateBooking, through prepareBookingUpdate), the status and the check-in
+ * fields go in a single UPDATE that only applies while the booking is still Created, so a failure
+ * leaves the booking untouched and two check-ins of the same booking cannot both succeed.
+ * Unlike updateBooking it sends no "booking updated" email. The caller decides which booking fields
+ * may change (e.g. the customer's name never does at check-in).
+ */
+export async function checkInBooking(
+  id: string,
+  booking: UpdateBookingParams,
+  checkIn: CheckInFields,
+  actorName?: string,
+): Promise<{ id: string; finalPrice: number | null; actualCheckIn: string } | null> {
+  if (!isValidUUID(id)) return null;
+
+  const existingBooking = await prisma.booking.findUnique({ where: { id } });
+  if (!existingBooking) return null;
+  if (!isStatusTransitionAllowed(existingBooking.bookingStatusId, 'bookingStatus_checkedIn')) {
+    throw new BookingStateError("Only a Created booking can be checked in");
+  }
+
+  // Every checked-in car must be identifiable: brand and color are required (the model is not).
+  const { updateData, finalPrice } = await prepareBookingUpdate(existingBooking, booking, { brand: true, color: true });
+
+  const actualCheckIn = new Date();
+  const data: Record<string, unknown> = {
+    ...updateData,
+    bookingStatusId: 'bookingStatus_checkedIn',
+    actualCheckIn,
+    checkInBy: actorName || null,
+  };
+  if (checkIn.keepKeys !== undefined) data.keepKeys = checkIn.keepKeys;
+  if (checkIn.mileageKm !== undefined) data.mileageKm = checkIn.mileageKm;
+  if (checkIn.parkingComments !== undefined) data.parkingComments = checkIn.parkingComments;
+  if (checkIn.adults !== undefined) data.adults = checkIn.adults;
+
+  const result = await prisma.booking.updateMany({
+    where: { id, bookingStatusId: 'bookingStatus_created' },
+    data,
+  });
+  if (result.count === 0) {
+    throw new BookingStateError("This booking was already checked in or changed by someone else. Please reload it.");
+  }
+
+  return { id, finalPrice, actualCheckIn: actualCheckIn.toISOString() };
 }
 
 /** Prisma relation write for an optional vehicle id (this update uses relation-style input). */
