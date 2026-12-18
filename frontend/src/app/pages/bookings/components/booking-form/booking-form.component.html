@@ -18,7 +18,7 @@
             <polyline points="12 19 5 12 12 5"></polyline>
           </svg>
         </button>
-        <h2>{{ isEditMode ? 'Edit Booking' : 'Create Booking' }}</h2>
+        <h2>{{ state.isEditMode ? 'Edit Booking' : 'Create Booking' }}</h2>
       </div>
 
       @if (loadingBooking) {
@@ -28,19 +28,19 @@
       }
 
       <div class="booking-section">
-        @if (isEditMode && currentStatusId) {
+        @if (state.isEditMode && state.currentStatusId) {
           <div class="status-section">
             <div class="status-header">
               <span class="status-label">Booking Status:</span>
               <!-- Status changes are made from the bookings list only. -->
               <span
                 class="badge status-badge-large"
-                [ngClass]="getStatusBadgeClass(currentStatusLabel)"
+                [ngClass]="getStatusBadgeClass(state.currentStatusLabel)"
               >
-                {{ currentStatusLabel || '-' }}
+                {{ state.currentStatusLabel || '-' }}
               </span>
             </div>
-            @if (hasParkingPlace) {
+            @if (state.hasParkingPlace) {
               <div class="park-place-section">
                 <label for="parkPlace">Parking Place</label>
                 <input
@@ -49,11 +49,11 @@
                   class="form-control park-place-input"
                   [(ngModel)]="parkPlace"
                   [ngModelOptions]="{ standalone: true }"
-                  [disabled]="isRegularUser"
-                  [class.disabled-field]="isRegularUser"
-                  (focus)="!isRegularUser && onParkPlaceFocus($event)"
-                  (keydown)="!isRegularUser && onParkPlaceKeydown($event)"
-                  (input)="!isRegularUser && onParkPlaceInput($event)"
+                  [disabled]="state.isRegularUser"
+                  [class.disabled-field]="state.isRegularUser"
+                  (focus)="!state.isRegularUser && onParkPlaceFocus($event)"
+                  (keydown)="!state.isRegularUser && onParkPlaceKeydown($event)"
+                  (input)="!state.isRegularUser && onParkPlaceInput($event)"
                   (paste)="$event.preventDefault()"
                 />
               </div>
@@ -61,7 +61,7 @@
           </div>
         }
 
-        @if (isEditMode && bookingImages.length > 0) {
+        @if (state.isEditMode && bookingImages.length > 0) {
           <div class="form-section vehicle-photos-section">
             <h3>Vehicle Photos</h3>
             <div class="photos-grid">
@@ -83,595 +83,26 @@
         }
 
         <form
-          [formGroup]="bookingForm"
-          (ngSubmit)="isBookingAtFacility ? saveParkedBooking() : submitBooking()"
+          [formGroup]="state.bookingForm"
+          (ngSubmit)="state.isBookingAtFacility ? saveParkedBooking() : submitBooking()"
         >
-          <div class="form-section">
-            <h3>Personal Information</h3>
-
-            <div class="form-group">
-              @if (isRegularUser && profileLoading) {
-                <div class="loading-placeholder">Loading your profile...</div>
-              }
-
-              @if (isAdminOrDriver && searchingUser) {
-                <div class="loading-placeholder">Searching for user...</div>
-              }
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="email">Email</label>
-                  <input
-                    type="email"
-                    id="email"
-                    class="form-control"
-                    [class.is-invalid]="hasError('email')"
-                    [class.disabled-field]="f['email'].disabled"
-                    formControlName="email"
-                    placeholder="email@example.com"
-                    (blur)="onEmailBlur()"
-                  />
-                  @if (isAdminOrDriver && userSearched && !searchingUser) {
-                    @if (foundUserId) {
-                      <div class="user-found-hint">User found - fields auto-filled</div>
-                    } @else {
-                      <div class="user-not-found-hint">
-                        No user found - please fill in the details
-                      </div>
-                    }
-                  }
-                  <app-form-field-error [control]="f['email']" fieldName="Email">
-                  </app-form-field-error>
-                </div>
-
-                <div class="form-group">
-                  <label>Phone *</label>
-                  <div class="phone-input-group">
-                    <div ngbDropdown class="phone-code-dropdown">
-                      <button
-                        type="button"
-                        class="btn btn-outline-secondary dropdown-toggle phone-code-btn"
-                        [class.is-invalid]="hasError('phoneCodeId')"
-                        [class.disabled-field]="f['phoneCodeId'].disabled"
-                        [disabled]="f['phoneCodeId'].disabled"
-                        ngbDropdownToggle
-                      >
-                        @if (selectedPhoneCode) {
-                          <img
-                            [src]="getFlagUrl(selectedPhoneCode.isoCode)"
-                            [alt]="selectedPhoneCode.isoCode"
-                            class="flag-icon"
-                          />
-                          <span>{{ selectedPhoneCode.phoneCode }}</span>
-                        } @else {
-                          <span>Select</span>
-                        }
-                      </button>
-                      <div ngbDropdownMenu class="phone-code-menu">
-                        <div class="phone-search-container">
-                          <input
-                            type="text"
-                            class="phone-search-input"
-                            placeholder="Search country or code..."
-                            [(ngModel)]="phoneCodeSearch"
-                            [ngModelOptions]="{ standalone: true }"
-                            (click)="$event.stopPropagation()"
-                          />
-                        </div>
-                        <div class="phone-codes-list">
-                          @for (code of filteredPhoneCodes; track code.id) {
-                            <button
-                              type="button"
-                              ngbDropdownItem
-                              (click)="selectPhoneCode(code)"
-                              class="phone-code-item"
-                            >
-                              <img
-                                [src]="getFlagUrl(code.isoCode)"
-                                [alt]="code.isoCode"
-                                class="flag-icon"
-                              />
-                              <span class="phone-code-text">{{ code.phoneCode }}</span>
-                              <span class="country-code-text">{{ code.isoCode }}</span>
-                            </button>
-                          }
-                        </div>
-                      </div>
-                    </div>
-                    <input
-                      type="tel"
-                      id="phone"
-                      class="form-control phone-number-input"
-                      [class.is-invalid]="hasError('phone')"
-                      [class.disabled-field]="f['phone'].disabled"
-                      formControlName="phone"
-                      placeholder="99123456"
-                      (blur)="onPhoneBlur()"
-                    />
-                  </div>
-                  <app-form-field-error
-                    [control]="f['phone']"
-                    fieldName="Phone number"
-                    [customMessages]="{
-                      pattern: 'Please enter a valid phone number (digits only)',
-                    }"
-                  >
-                  </app-form-field-error>
-                </div>
-              </div>
-
-              <label for="fullName">Full Name *</label>
-              <input
-                type="text"
-                id="fullName"
-                class="form-control"
-                [class.is-invalid]="hasError('fullName')"
-                [class.disabled-field]="f['fullName'].disabled"
-                formControlName="fullName"
-                placeholder="Enter full name"
-              />
-              <app-form-field-error [control]="f['fullName']" fieldName="Full Name">
-              </app-form-field-error>
-            </div>
-          </div>
-
-          <div class="form-section">
-            <h3>Vehicle Information</h3>
-
-            @if (isRegularUser || (isAdminOrDriver && foundUserId)) {
-              <div class="form-group car-select-group">
-                <label>Select Car *</label>
-                @if (carsLoading) {
-                  <div class="loading-placeholder">Loading your cars...</div>
-                } @else if (cars.length === 0) {
-                  <div class="no-cars-message">
-                    <p>You don't have any saved cars yet.</p>
-                    <button
-                      type="button"
-                      class="btn btn-primary btn-add-car"
-                      (click)="openAddCarModal()"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                      </svg>
-                      Add New Car
-                    </button>
-                  </div>
-                } @else {
-                  <div class="car-select-wrapper">
-                    <select
-                      class="form-control car-select"
-                      (change)="selectCar(cars[$any($event.target).selectedIndex])"
-                    >
-                      @for (car of cars; track car.id; let i = $index) {
-                        <option [value]="car.id" [selected]="selectedCar?.id === car.id">
-                          {{ car.carBrand || '-' }} {{ car.carModel || '' }} - {{ car.plateNo }}
-                        </option>
-                      }
-                    </select>
-                    <button
-                      type="button"
-                      class="btn btn-outline-secondary btn-add-car-inline"
-                      (click)="openAddCarModal()"
-                      title="Add new car"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                      </svg>
-                    </button>
-                  </div>
-                }
-              </div>
-            }
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="vehicleBrand">Vehicle Brand</label>
-                <app-vehicle-select
-                  kind="brand"
-                  inputId="vehicleBrand"
-                  formControlName="vehicleBrandId"
-                  [allowAdd]="true"
-                  [invalid]="hasError('vehicleBrandId')"
-                ></app-vehicle-select>
-                <app-form-field-error [control]="f['vehicleBrandId']" fieldName="Vehicle Brand">
-                </app-form-field-error>
-              </div>
-              <div class="form-group">
-                <label for="vehicleModel">Vehicle Model</label>
-                <app-vehicle-select
-                  kind="model"
-                  inputId="vehicleModel"
-                  formControlName="vehicleModelId"
-                  [brandId]="f['vehicleBrandId'].value"
-                  [allowAdd]="true"
-                  [invalid]="hasError('vehicleModelId')"
-                ></app-vehicle-select>
-                <app-form-field-error [control]="f['vehicleModelId']" fieldName="Vehicle Model">
-                </app-form-field-error>
-              </div>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="licensePlate">License Plate</label>
-                <input
-                  type="text"
-                  id="licensePlate"
-                  class="form-control"
-                  [class.is-invalid]="hasError('licensePlate')"
-                  [class.disabled-field]="f['licensePlate'].disabled"
-                  formControlName="licensePlate" appUppercase
-                  placeholder="ABC123"
-                />
-                <app-form-field-error [control]="f['licensePlate']" fieldName="License Plate">
-                </app-form-field-error>
-              </div>
-              <div class="form-group">
-                <label for="vehicleColor">Vehicle Color</label>
-                <app-vehicle-select
-                  kind="color"
-                  inputId="vehicleColor"
-                  formControlName="vehicleColorId"
-                  [allowAdd]="true"
-                  [invalid]="hasError('vehicleColorId')"
-                ></app-vehicle-select>
-                <app-form-field-error [control]="f['vehicleColorId']" fieldName="Vehicle Color">
-                </app-form-field-error>
-              </div>
-            </div>
-          </div>
-
-          <div class="form-section">
-            <h3>Booking Details</h3>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label>Check-in Date *</label>
-                <div class="input-group">
-                  <input
-                    class="form-control date-input"
-                    [class.is-invalid]="hasError('checkInDate')"
-                    [class.disabled-field]="isBookingAtFacility"
-                    [value]="formatDate(bookingForm.get('checkInDate')?.value)"
-                    placeholder="dd/MM/yyyy"
-                    ngbDatepicker
-                    #dpCheckIn="ngbDatepicker"
-                    [minDate]="minDate"
-                    [markDisabled]="isDateDisabled"
-                    (dateSelect)="onCheckInDateSelect($event)"
-                    (click)="!isBookingAtFacility && dpCheckIn.toggle()"
-                    [disabled]="isBookingAtFacility"
-                    readonly
-                  />
-                  <button
-                    class="btn btn-outline-secondary calendar-btn"
-                    type="button"
-                    (click)="dpCheckIn.toggle()"
-                    [disabled]="isBookingAtFacility"
-                    [class.disabled-field]="isBookingAtFacility"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                      <line x1="16" y1="2" x2="16" y2="6"></line>
-                      <line x1="8" y1="2" x2="8" y2="6"></line>
-                      <line x1="3" y1="10" x2="21" y2="10"></line>
-                    </svg>
-                  </button>
-                </div>
-                <app-form-field-error [control]="f['checkInDate']" fieldName="Check-in Date">
-                </app-form-field-error>
-              </div>
-
-              <div class="form-group">
-                <label for="checkInTime">Check-in Time *</label>
-                <app-time-input
-                  id="checkInTime"
-                  [class.is-invalid]="hasError('checkInTime')"
-                  formControlName="checkInTime"
-                  [min]="minCheckInTime"
-                ></app-time-input>
-                <app-form-field-error [control]="f['checkInTime']" fieldName="Check-in Time" [customMessages]="checkInTimeMessages">
-                </app-form-field-error>
-              </div>
-            </div>
-
-            <div class="form-group transport-question">
-              <label>How will the car get to the parking? *</label>
-              <select
-                class="form-control"
-                [class.is-invalid]="hasError('dropOffOption')"
-                formControlName="dropOffOption"
-              >
-                <option [ngValue]="null" disabled>Select an option</option>
-                <option value="self_drive">Customer will drive to the parking</option>
-                <option value="airport_pickup">Pick up car at the airport</option>
-              </select>
-              <app-form-field-error [control]="f['dropOffOption']" fieldName="Drop-off option">
-              </app-form-field-error>
-            </div>
-
-            <div class="form-row mb-3">
-              <div class="wash-service-toggle">
-                <label class="toggle-switch">
-                  <input
-                    type="checkbox"
-                    [checked]="returnDetailsEnabled"
-                    (change)="toggleReturnDetails()"
-                  />
-                  <span class="toggle-slider"></span>
-                </label>
-                <span class="toggle-label">
-                  Do you know the return details?
-                </span>
-              </div>
-            </div>
-
-            @if (returnDetailsEnabled) {
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="flightNumber">Return Flight Number *</label>
-                  <input
-                    type="text"
-                    id="flightNumber"
-                    class="form-control"
-                    formControlName="flightNumber"
-                    [class.is-invalid]="hasError('flightNumber')"
-                    placeholder="e.g. BA1234"
-                  />
-                  <app-form-field-error
-                    [control]="f['flightNumber']"
-                    fieldName="Return Flight Number"
-                  >
-                  </app-form-field-error>
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label>Check-out Date *</label>
-                  <div class="input-group">
-                    <input
-                      class="form-control date-input"
-                      [class.is-invalid]="hasError('checkOutDate')"
-                      [value]="formatDate(bookingForm.get('checkOutDate')?.value)"
-                      placeholder="dd/MM/yyyy"
-                      ngbDatepicker
-                      #dpCheckOut="ngbDatepicker"
-                      [minDate]="checkOutMinDate"
-                      [markDisabled]="isCheckOutDateDisabled"
-                      (dateSelect)="onCheckOutDateSelect($event); onCheckOutDateChange()"
-                      (click)="dpCheckOut.toggle()"
-                      readonly
-                    />
-                    <button
-                      class="btn btn-outline-secondary calendar-btn"
-                      type="button"
-                      (click)="dpCheckOut.toggle()"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                      </svg>
-                    </button>
-                  </div>
-                  <app-form-field-error [control]="f['checkOutDate']" fieldName="Check-out Date">
-                  </app-form-field-error>
-                </div>
-
-                <div class="form-group">
-                  <label for="checkOutTime">Check-out Time *</label>
-                  <app-time-input
-                    id="checkOutTime"
-                    [class.is-invalid]="hasError('checkOutTime')"
-                    formControlName="checkOutTime"
-                  ></app-time-input>
-                  <app-form-field-error [control]="f['checkOutTime']" fieldName="Check-out Time" [customMessages]="checkOutTimeMessages">
-                  </app-form-field-error>
-                </div>
-              </div>
-
-            }
-
-            <div class="form-group">
-              <label for="parkingType">Parking Type *</label>
-              <select
-                id="parkingType"
-                class="form-control"
-                [class.is-invalid]="hasError('parkingType')"
-                formControlName="parkingType"
-                (change)="onParkingTypeChange()"
-              >
-                <option value="" disabled>Select parking type</option>
-                @for (type of parkingTypes; track type.id) {
-                  <option [value]="type.id">{{ type.name }}</option>
-                }
-              </select>
-              <app-form-field-error [control]="f['parkingType']" fieldName="Parking Type">
-              </app-form-field-error>
-            </div>
-
-            @if (checkingAvailability) {
-              <div class="availability-status checking">
-                <span class="spinner-border spinner-border-sm me-2"></span>
-                Checking availability...
-              </div>
-            } @else if (availabilityResult) {
-              @if (availabilityResult.available) {
-                <div class="availability-status available">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                    <path d="M10.97 4.97a.75.75 0 0 1 1.07 1.05l-3.99 4.99a.75.75 0 0 1-1.08.02L4.324 8.384a.75.75 0 1 1 1.06-1.06l2.094 2.093 3.473-4.425a.267.267 0 0 1 .02-.022z"/>
-                  </svg>
-                  Parking available
-                  @if (availabilityResult.availableSpots !== undefined) {
-                    ({{ availabilityResult.availableSpots }} spots remaining)
-                  }
-                </div>
-              } @else {
-                <div class="availability-status unavailable">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                    <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                    <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
-                  </svg>
-                  {{ availabilityError }}
-                </div>
-              }
-            }
-
-            @if (washAvailable) {
-              <div class="wash-service-section">
-                <div class="wash-service-toggle">
-                  <label class="toggle-switch">
-                    <input
-                      type="checkbox"
-                      [checked]="washServiceEnabled"
-                      (change)="toggleWashService()"
-                    />
-                    <span class="toggle-slider"></span>
-                  </label>
-                  <span class="toggle-label">
-                    Add Car Wash Service
-                    @if (washPrice !== null) {
-                      <span class="wash-price"
-                        >(+{{ washPrice | currency: 'EUR' : 'symbol' : '1.2-2' }})</span
-                      >
-                    }
-                  </span>
-                </div>
-              </div>
-            }
-
-            @if (getSelectedParkingType()) {
-              <div class="price-summary">
-                <div class="price-breakdown">
-                  <div class="price-row">
-                    @if (calculateDays() > 0) {
-                      <span>Parking ({{ calculateDays() }}
-                        {{ calculateDays() === 1 ? 'day' : 'days' }})</span>
-                      <span>{{
-                        calculateProgressivePrice(getSelectedParkingType()?.pricePerDay || 0, calculateDays(), getSelectedParkingType()?.priceIncrements || null)
-                          | currency: 'EUR' : 'symbol' : '1.2-2'
-                      }}</span>
-                    } @else {
-                      <span>Parking (TBC)</span>
-                      <span>TBC</span>
-                    }
-                  </div>
-                  @if (washServiceEnabled && washPrice !== null) {
-                    <div class="price-row">
-                      <span>Car Wash Service</span>
-                      <span>{{ washPrice | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
-                    </div>
-                  }
-                  @if (hasDeliveryFee) {
-                    <div class="price-row">
-                      <span>Delivery from/to airport</span>
-                      <span>{{ deliveryFee | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
-                    </div>
-                  }
-                </div>
-                <div class="price-total">
-                  <span>Total</span>
-                  @if (displayedFinalPrice() !== null && calculateDays() > 0) {
-                    @if (isAdmin) {
-                      <div class="admin-price-wrapper">
-                        @if (customerDiscountPercentage && customerDiscountPercentage > 0 && beforeDiscountTotal() !== null) {
-                          <span class="price-before-discount">Before discount: {{ beforeDiscountTotal() | currency: 'EUR' : 'symbol' : '1.2-2' }} ({{ customerDiscountPercentage }}% off)</span>
-                        }
-                        <span class="price-before-discount">Calculated: {{ adminBaseTotal() | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
-                        <div class="admin-deduction-row">
-                          <label for="deductedAmount" class="admin-deduction-label">Manual Discount (€)</label>
-                          <input
-                            id="deductedAmount"
-                            type="number"
-                            class="admin-price-input"
-                            [(ngModel)]="deductedAmount"
-                            [ngModelOptions]="{ standalone: true }"
-                            min="0"
-                            [max]="adminMaxDeduction()"
-                            step="0.01"
-                          />
-                        </div>
-                        <span class="total-amount">{{ adminDisplayedTotal() | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
-                      </div>
-                    } @else {
-                      @if (customerDiscountPercentage && customerDiscountPercentage > 0 && beforeDiscountTotal() !== null) {
-                        <span class="total-amount">
-                          {{ beforeDiscountTotal() | currency: 'EUR' : 'symbol' : '1.2-2' }} &rarr; {{ displayedFinalPrice() | currency: 'EUR' : 'symbol' : '1.2-2' }} ({{ customerDiscountPercentage }}% off)
-                        </span>
-                      } @else {
-                        <span class="total-amount">{{
-                          displayedFinalPrice() | currency: 'EUR' : 'symbol' : '1.2-2'
-                        }}</span>
-                      }
-                    }
-                  } @else {
-                    <span class="total-amount">TBC</span>
-                  }
-                </div>
-              </div>
-            }
-          </div>
+          <app-booking-details-fields />
 
           <div class="form-actions">
-            @if (currentStatusId !== 'bookingStatus_completed') {
-              @if (isDriverBlockedPastBooking) {
+            @if (state.currentStatusId !== 'bookingStatus_completed') {
+              @if (state.isDriverBlockedPastBooking) {
                 <div class="info-alert">Only an admin can edit bookings with a past check-in date.</div>
               }
-              <button type="submit" class="btn-submit" [disabled]="submitting || paymentInitiating || loadingBooking || checkingAvailability || (availabilityResult && !availabilityResult.available) || isDriverBlockedPastBooking">
+              <button type="submit" class="btn-submit" [disabled]="submitting || paymentInitiating || loadingBooking || state.checkingAvailability || (state.availabilityResult && !state.availabilityResult.available) || state.isDriverBlockedPastBooking">
                 @if (submitting || paymentInitiating) {
                   <span class="spinner"></span>
                   Processing...
-                } @else if (checkingAvailability) {
+                } @else if (state.checkingAvailability) {
                   Checking availability...
-                } @else if (isBookingAtFacility) {
+                } @else if (state.isBookingAtFacility) {
                   Save Changes
                 } @else {
-                  {{ submitButtonLabel }}
+                  {{ state.submitButtonLabel }}
                 }
               </button>
             }
@@ -681,82 +112,3 @@
     </div>
   </div>
 </div>
-
-<ng-template #addCarModal let-modal>
-  <div class="modal-header">
-    <h5 class="modal-title">Add New Car</h5>
-    <button type="button" class="btn-close" aria-label="Close" (click)="closeModal()"></button>
-  </div>
-  <div class="modal-body">
-    <form [formGroup]="carForm">
-      <div class="form-group">
-        <label for="carBrand">Car Brand *</label>
-        <app-vehicle-select
-          kind="brand"
-          inputId="carBrand"
-          formControlName="carBrandId"
-          [allowAdd]="true"
-          [clearable]="false"
-          [invalid]="hasCarFormError('carBrandId')"
-        ></app-vehicle-select>
-        @if (hasCarFormError('carBrandId')) {
-          <div class="invalid-feedback d-block">Car brand is required</div>
-        }
-      </div>
-      <div class="form-group">
-        <label for="carModel">Car Model *</label>
-        <app-vehicle-select
-          kind="model"
-          inputId="carModel"
-          formControlName="carModelId"
-          [brandId]="carForm.get('carBrandId')?.value"
-          [allowAdd]="true"
-          [clearable]="false"
-          [invalid]="hasCarFormError('carModelId')"
-        ></app-vehicle-select>
-        @if (hasCarFormError('carModelId')) {
-          <div class="invalid-feedback d-block">Car model is required</div>
-        }
-      </div>
-      <div class="form-group">
-        <label for="carColor">Car Color *</label>
-        <app-vehicle-select
-          kind="color"
-          inputId="carColor"
-          formControlName="carColorId"
-          [allowAdd]="true"
-          [clearable]="false"
-          [invalid]="hasCarFormError('carColorId')"
-        ></app-vehicle-select>
-        @if (hasCarFormError('carColorId')) {
-          <div class="invalid-feedback d-block">Car color is required</div>
-        }
-      </div>
-      <div class="form-group">
-        <label for="plateNo">License Plate *</label>
-        <input
-          type="text"
-          id="plateNo"
-          class="form-control"
-          [class.is-invalid]="hasCarFormError('plateNo')"
-          formControlName="plateNo" appUppercase
-          placeholder="e.g., ABC123"
-        />
-        @if (hasCarFormError('plateNo')) {
-          <div class="invalid-feedback d-block">License plate is required</div>
-        }
-      </div>
-    </form>
-  </div>
-  <div class="modal-footer">
-    <button type="button" class="btn btn-secondary" (click)="closeModal()">Cancel</button>
-    <button type="button" class="btn btn-primary" [disabled]="savingCar" (click)="saveNewCar()">
-      @if (savingCar) {
-        <span class="spinner-border spinner-border-sm me-1"></span>
-        Saving...
-      } @else {
-        Add Car
-      }
-    </button>
-  </div>
-</ng-template>
