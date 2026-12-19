@@ -208,6 +208,8 @@ export interface BookingsFilterState {
   carModel: string;
   carColor: string;
   returnFlight: string;
+  /** Parking place prefix ('A', 'A-01'...): matches Parked bookings whose place starts with it. Admin/driver only. */
+  parkPlace: string;
   sortField: BookingSortField | null;
   sortDirection: BookingSortDirection;
 }

@@ -3,6 +3,7 @@ import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { firstValueFrom } from 'rxjs';
 import { BookingsService } from '../../../../core/services/bookings.service';
 import { ParkPlaceOccupant } from '../../../../shared/models/booking.model';
+import { PLACE_MASK_EMPTY, applyPlaceMaskKey, placeMaskFromInput } from '../../../../shared/utils/parking-place-mask.util';
 
 /** The chosen place; moveOccupantId when staff confirmed the car holding it was moved to the pick-up area. */
 export interface ParkingPlaceResult {
@@ -29,9 +30,7 @@ export async function openParkingPlaceModal(modalService: NgbModal, bookingId: s
   }
 }
 
-/** Letter + dash + 3 digits; '_' marks a position not typed yet. */
-const PLACE_EMPTY = '_-___';
-const PLACE_EDITABLE = [0, 2, 3, 4];
+const PLACE_EMPTY = PLACE_MASK_EMPTY;
 const PLACE_PATTERN = /^[A-Z]-\d{3}$/;
 
 @Component({
@@ -73,33 +72,12 @@ export class ParkingPlaceModalComponent {
     }
     if (event.key === 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    const v = this.place();
-    const chars = v.length === 5 && v[1] === '-' ? v.split('') : PLACE_EMPTY.split('');
-    if (event.key === 'Backspace' || event.key === 'Delete') {
-      for (let i = PLACE_EDITABLE.length - 1; i >= 0; i--) {
-        if (chars[PLACE_EDITABLE[i]] !== '_') {
-          chars[PLACE_EDITABLE[i]] = '_';
-          break;
-        }
-      }
-    } else if (event.key.length === 1) {
-      for (const pos of PLACE_EDITABLE) {
-        if (chars[pos] === '_') {
-          if (pos === 0 && /[A-Za-z]/.test(event.key)) chars[0] = event.key.toUpperCase();
-          else if (pos !== 0 && /[0-9]/.test(event.key)) chars[pos] = event.key;
-          break;
-        }
-      }
-    }
-    this.setPlace(event.target as HTMLInputElement, chars.join(''));
+    this.setPlace(event.target as HTMLInputElement, applyPlaceMaskKey(this.place(), event.key));
   }
 
   onPlaceInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const meaningful = input.value.replace(/[^A-Za-z0-9]/g, '');
-    const letter = (meaningful.match(/[A-Za-z]/)?.[0] ?? '').toUpperCase();
-    const digits = meaningful.replace(/[^0-9]/g, '').slice(0, 3);
-    this.setPlace(input, (letter || '_') + '-' + digits.padEnd(3, '_'));
+    this.setPlace(input, placeMaskFromInput(input.value));
   }
 
   private setPlace(input: HTMLInputElement, value: string): void {

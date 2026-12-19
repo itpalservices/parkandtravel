@@ -188,3 +188,9 @@
     color: #374151;
   }
 }
+
+// Same mask as the Parking Place modal (_-___): monospace keeps the positions lined up
+.filter-park-place {
+  font-family: monospace;
+  letter-spacing: 0.1em;
+}

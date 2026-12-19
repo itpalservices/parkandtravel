@@ -8,6 +8,7 @@ import { BookingSortField, BookingsFilterState } from '../../../../shared/models
 import { BOOKING_STATUS_OPTIONS, BOOKING_STATUS_OPTIONS_LABELS } from '../../../../shared/statics/booking-status.model';
 import { CAR_DROP_OFF_OPTIONS, CAR_DROP_OFF_OPTIONS_LABELS } from '../../../../shared/statics/car-drop-off.model';
 import { CAR_PICK_UP_OPTIONS, CAR_PICK_UP_OPTIONS_LABELS } from '../../../../shared/statics/car-pick-up.model';
+import { applyPlaceMaskKey, placeMaskFromInput, placeMaskToPrefix, placePrefixToMask } from '../../../../shared/utils/parking-place-mask.util';
 
 interface Option {
   id: string;
@@ -30,6 +31,8 @@ export class BookingsFilterPanelComponent implements OnInit {
   @Input() checkOutByOptions: string[] = [];
   /** Hidden where the status is fixed (e.g. Undelivered Receipts lists only completed bookings). */
   @Input() showStatusFilter = true;
+  /** Parking place (admin/driver bookings page only: customers never see the place). */
+  @Input() showParkPlaceFilter = false;
   /** Limits the mobile "Sort by" choices to the columns the host table actually shows. */
   @Input() allowedSortFields: BookingSortField[] | null = null;
 
@@ -39,6 +42,8 @@ export class BookingsFilterPanelComponent implements OnInit {
   private activeOffcanvas = inject(NgbActiveOffcanvas);
 
   draft!: BookingsFilterState;
+  /** The Parking Place field as shown (_-___ mask); draft.parkPlace holds what was typed as a prefix. */
+  parkPlaceMask = '';
 
   readonly statusOptions: Option[] = [
     { id: BOOKING_STATUS_OPTIONS.created, label: BOOKING_STATUS_OPTIONS_LABELS.created },
@@ -107,6 +112,26 @@ export class BookingsFilterPanelComponent implements OnInit {
       pickUp: [...this.state.pickUp],
       source: [...this.state.source],
     };
+    this.parkPlaceMask = placePrefixToMask(this.draft.parkPlace);
+  }
+
+  onParkPlaceKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Unidentified') return; // mobile IME: handled by the input event
+    if (event.key === 'Enter' || event.key === 'Tab' || event.key === 'Escape') return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    this.setParkPlaceMask(event.target as HTMLInputElement, applyPlaceMaskKey(this.parkPlaceMask, event.key));
+  }
+
+  onParkPlaceInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.setParkPlaceMask(input, placeMaskFromInput(input.value));
+  }
+
+  private setParkPlaceMask(input: HTMLInputElement, mask: string): void {
+    input.value = mask;
+    this.parkPlaceMask = mask;
+    this.draft.parkPlace = placeMaskToPrefix(mask);
   }
 
   get selectedFromDate(): Date | null {

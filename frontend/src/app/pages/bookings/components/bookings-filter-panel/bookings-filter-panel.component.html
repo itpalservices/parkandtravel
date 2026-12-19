@@ -55,6 +55,21 @@
         <label for="filterFlight">Flight No.</label>
         <input type="text" id="filterFlight" class="form-control" [(ngModel)]="draft.returnFlight" placeholder="e.g. BE1234" />
       </div>
+      @if (showParkPlaceFilter) {
+        <div class="filter-field">
+          <label for="filterParkPlace">Parking Place</label>
+          <input
+            type="text"
+            id="filterParkPlace"
+            class="form-control filter-park-place"
+            autocomplete="off"
+            [value]="parkPlaceMask"
+            (keydown)="onParkPlaceKeydown($event)"
+            (input)="onParkPlaceInput($event)"
+          />
+          <small class="text-muted">Parked bookings whose place starts with what you type, e.g. A-___ or A-01_</small>
+        </div>
+      }
     </section>
 
     @if (showStatusFilter) {

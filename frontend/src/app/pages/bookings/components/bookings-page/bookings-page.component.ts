@@ -244,6 +244,7 @@ export class BookingsPageComponent implements OnInit, OnDestroy {
     instance.isAdmin = this.isAdmin;
     instance.isUser = this.isUser;
     instance.enablePastDates = !this.isDriver;
+    instance.showParkPlaceFilter = this.isAdmin || this.isDriver;
     instance.checkInByOptions = this.checkInByOptions;
     instance.checkOutByOptions = this.checkOutByOptions;
 
@@ -384,13 +385,13 @@ export class BookingsPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** A customer only ever sees their own bookings, so Name/Email/Mobile filters can never
+  /** A customer only ever sees their own bookings (and never the parking place), so Name/Email/Mobile/Place filters can never
    *  narrow anything — the panel hides those inputs for isUser, but if a stale value somehow
    *  ended up in state (e.g. a bookmarked URL from before), clear it too so it can't silently
    *  filter their own list down to nothing with no visible control left to undo it. */
   private stripCustomerIdentityFilters(): void {
-    if (!this.filterState.name && !this.filterState.email && !this.filterState.mobile) return;
-    this.filterState = { ...this.filterState, name: '', email: '', mobile: '' };
+    if (!this.filterState.name && !this.filterState.email && !this.filterState.mobile && !this.filterState.parkPlace) return;
+    this.filterState = { ...this.filterState, name: '', email: '', mobile: '', parkPlace: '' };
     this.syncFiltersToUrl();
     this.applyFilters();
   }

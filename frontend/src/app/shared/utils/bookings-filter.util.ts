@@ -38,6 +38,7 @@ export function createDefaultBookingsFilterState(
     carModel: '',
     carColor: '',
     returnFlight: '',
+    parkPlace: '',
     sortField: null,
     sortDirection: 'asc',
   };
@@ -66,6 +67,8 @@ export function buildBookingsPredicate(state: BookingsFilterState): (booking: Bo
     if (!matchesPrefix(b.carModel, state.carModel)) return false;
     if (!matchesPrefix(b.carColor, state.carColor)) return false;
     if (!matchesPrefix(b.returnFlight, state.returnFlight)) return false;
+    // The place only counts while the car is parked (a completed booking keeps its old place).
+    if (state.parkPlace.trim() && !(b.bookingStatusId === 'bookingStatus_parked' && matchesPrefix(b.parkPlace, state.parkPlace))) return false;
     return true;
   };
 }
@@ -103,13 +106,14 @@ const PAYMENT_STATUS_LABELS: Record<string, string> = {
 /**
  * Everything the bookings table shows for a booking, as it is displayed (dates dd/mm/yyyy HH:mm,
  * prices €0.00, option labels), lower-cased. Covers hidden columns too, plus what is shown outside
- * the columns (booking ref, parking place, phone, comments). Admin-only columns only for admins.
+ * the columns (booking ref, parking place of a Parked booking, phone, comments). Admin-only columns only for admins.
  */
 function bookingSearchText(b: Booking, isAdmin: boolean): string {
   const parts: (string | null | undefined)[] = [
     b.bookingStatus,
     b.bookingReference,
-    b.parkPlace,
+    // As in the table: the place only while the car is parked (a completed booking keeps its old place).
+    b.bookingStatusId === 'bookingStatus_parked' ? b.parkPlace : null,
     b.name,
     b.surname,
     `${b.name ?? ''} ${b.surname ?? ''}`,
@@ -183,6 +187,7 @@ export function countActiveFilters(state: BookingsFilterState): number {
   if (state.carModel.trim()) count++;
   if (state.carColor.trim()) count++;
   if (state.returnFlight.trim()) count++;
+  if (state.parkPlace.trim()) count++;
   return count;
 }
 
@@ -338,6 +343,7 @@ export function filterStateToQueryParams(state: BookingsFilterState, defaults?: 
   if (state.carModel.trim()) params['model'] = state.carModel;
   if (state.carColor.trim()) params['color'] = state.carColor;
   if (state.returnFlight.trim()) params['flight'] = state.returnFlight;
+  if (state.parkPlace.trim()) params['place'] = state.parkPlace;
   if (state.sortField) {
     params['sortBy'] = state.sortField;
     params['sortDir'] = state.sortDirection;
@@ -394,6 +400,7 @@ export function filterStateFromQueryParams(
     carModel: get('model') ?? '',
     carColor: get('color') ?? '',
     returnFlight: get('flight') ?? '',
+    parkPlace: get('place') ?? '',
     sortField,
     sortDirection: (get('sortDir') as BookingSortDirection) ?? 'asc',
   };
