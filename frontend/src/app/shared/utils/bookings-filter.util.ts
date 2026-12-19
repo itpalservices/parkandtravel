@@ -1,4 +1,6 @@
 import { Booking, BookingSortDirection, BookingSortField, BookingsFilterState } from '../models/booking.model';
+import { CAR_DROP_OFF_OPTIONS, CAR_DROP_OFF_OPTIONS_LABELS } from '../statics/car-drop-off.model';
+import { CAR_PICK_UP_OPTIONS, CAR_PICK_UP_OPTIONS_LABELS } from '../statics/car-pick-up.model';
 
 /** Case-insensitive "starts with" — the agreed rule for every free-text filter field. */
 export function matchesPrefix(value: string | null | undefined, query: string): boolean {
@@ -65,6 +67,98 @@ export function buildBookingsPredicate(state: BookingsFilterState): (booking: Bo
     if (!matchesPrefix(b.carColor, state.carColor)) return false;
     if (!matchesPrefix(b.returnFlight, state.returnFlight)) return false;
     return true;
+  };
+}
+
+// ---------- Free-text search (admin/driver search box above the bookings tables) ----------
+
+function formatSearchDate(value: string): string {
+  return new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function formatSearchDateTime(value: string): string {
+  const date = new Date(value);
+  return `${formatSearchDate(value)} ${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+function formatSearchPrice(value: number): string {
+  return `€${value.toFixed(2)}`;
+}
+
+const DROP_OFF_LABELS: Record<string, string> = {
+  [CAR_DROP_OFF_OPTIONS.selfDropOff]: CAR_DROP_OFF_OPTIONS_LABELS.selfDropOff,
+  [CAR_DROP_OFF_OPTIONS.airportPickUp]: CAR_DROP_OFF_OPTIONS_LABELS.airportPickUp,
+};
+const PICK_UP_LABELS: Record<string, string> = {
+  [CAR_PICK_UP_OPTIONS.selfPickUp]: CAR_PICK_UP_OPTIONS_LABELS.selfPickUp,
+  [CAR_PICK_UP_OPTIONS.deliveryToAirport]: CAR_PICK_UP_OPTIONS_LABELS.deliveryToAirport,
+};
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  paid: 'Paid',
+  partial: 'Partial',
+  overpaid: 'Overpaid',
+  unpaid: 'Unpaid',
+};
+
+/**
+ * Everything the bookings table shows for a booking, as it is displayed (dates dd/mm/yyyy HH:mm,
+ * prices €0.00, option labels), lower-cased. Covers hidden columns too, plus what is shown outside
+ * the columns (booking ref, parking place, phone, comments). Admin-only columns only for admins.
+ */
+function bookingSearchText(b: Booking, isAdmin: boolean): string {
+  const parts: (string | null | undefined)[] = [
+    b.bookingStatus,
+    b.bookingReference,
+    b.parkPlace,
+    b.name,
+    b.surname,
+    `${b.name ?? ''} ${b.surname ?? ''}`,
+    b.email,
+    b.mobile,
+    b.phoneCode && b.mobile ? `${b.phoneCode}${b.mobile}` : null,
+    b.phoneCode && b.mobile ? `${b.phoneCode} ${b.mobile}` : null,
+    b.plateNo,
+    b.carBrand,
+    b.carModel,
+    b.carColor,
+    b.mileageKm != null ? `${b.mileageKm} km` : null,
+    b.dateFrom ? `${formatSearchDate(b.dateFrom)} ${b.timeFrom?.slice(0, 5) ?? ''}` : null,
+    b.dateTo ? `${formatSearchDate(b.dateTo)} ${b.timeTo?.slice(0, 5) ?? ''}` : null,
+    b.actualCheckOut ? formatSearchDateTime(b.actualCheckOut) : null,
+    b.estimated_arrival_time ? formatSearchDateTime(b.estimated_arrival_time) : null,
+    b.dropOffOption ? DROP_OFF_LABELS[b.dropOffOption] : null,
+    b.pickUpOption ? PICK_UP_LABELS[b.pickUpOption] : null,
+    b.returnFlight,
+    b.parkingType,
+    b.washService ? 'Wash' : null,
+    b.parkingComments,
+    b.paymentStatus && b.bookingStatusId !== 'bookingStatus_completed' ? PAYMENT_STATUS_LABELS[b.paymentStatus] : null,
+  ];
+
+  if (!b.dateTo) {
+    parts.push('TBC');
+  } else if (b.finalPrice !== null) {
+    parts.push(formatSearchPrice(b.finalPrice));
+    if (b.extraFee) parts.push(formatSearchPrice(b.finalPrice + b.extraFee));
+  }
+
+  if (isAdmin) {
+    parts.push(b.checkInBy, b.checkOutBy, b.userId ? 'Registered User' : 'Guest');
+  }
+
+  return parts.filter(Boolean).join('\n').toLowerCase();
+}
+
+/**
+ * Predicate for the free-text search: every word typed must appear (case-insensitive, anywhere)
+ * in the booking's table data. An empty query matches everything.
+ */
+export function buildBookingSearchPredicate(query: string, isAdmin: boolean): (booking: Booking) => boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return () => true;
+  return (b: Booking): boolean => {
+    const text = bookingSearchText(b, isAdmin);
+    return words.every((word) => text.includes(word));
   };
 }
 

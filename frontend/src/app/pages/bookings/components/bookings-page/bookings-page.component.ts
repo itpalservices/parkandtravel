@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, Router, ActivatedRoute } from '@angular/router';
 import { NgbCalendar, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
@@ -11,6 +11,7 @@ import { RoleService, UserRoleInfo } from '../../../../core/services/role.servic
 import { take } from 'rxjs';
 import { AuthService } from '@auth0/auth0-angular';
 import {
+  buildBookingSearchPredicate,
   buildBookingsPredicate,
   computePageNumbers,
   countActiveFilters,
@@ -19,6 +20,9 @@ import {
   filterStateToQueryParams,
   sortBookings,
 } from '../../../../shared/utils/bookings-filter.util';
+
+/** URL query param holding the free-text search. */
+const SEARCH_QUERY_PARAM = 'q';
 
 @Component({
   selector: 'app-bookings-page',
@@ -31,7 +35,7 @@ import {
   templateUrl: './bookings-page.component.html',
   styleUrls: ['./bookings-page.component.scss'],
 })
-export class BookingsPageComponent implements OnInit {
+export class BookingsPageComponent implements OnInit, OnDestroy {
   allBookings: Booking[] = [];
   filteredBookings: Booking[] = [];
   loading = false;
@@ -46,6 +50,10 @@ export class BookingsPageComponent implements OnInit {
   loadingCustomerBookings = false;
 
   filterState!: BookingsFilterState;
+
+  /** Free-text search (admin/driver only): narrows both tables after the filters. Kept in the URL as `q`. */
+  searchText = '';
+  private searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
   currentPage = 1;
   pageSize = 10;
@@ -86,10 +94,15 @@ export class BookingsPageComponent implements OnInit {
       queryParams[key] = this.route.snapshot.queryParamMap.get(key);
     });
     this.filterState = filterStateFromQueryParams(queryParams, this.createDefaultFilterState());
+    this.searchText = queryParams[SEARCH_QUERY_PARAM] ?? '';
 
     this.loadBookings();
     this.checkUserRole();
     this.checkEmailVerification();
+  }
+
+  ngOnDestroy(): void {
+    if (this.searchDebounce) clearTimeout(this.searchDebounce);
   }
 
   private getTodayDateString(): string {
@@ -146,17 +159,45 @@ export class BookingsPageComponent implements OnInit {
 
   /** Re-filters + re-sorts the already-fetched date-range set; no server round-trip. */
   applyFilters(): void {
-    const predicate = buildBookingsPredicate(this.filterState);
-    const filtered = this.allBookings.filter(predicate);
+    const filtered = this.allBookings.filter(this.buildPredicate());
     this.filteredBookings = sortBookings(filtered, this.filterState.sortField, this.filterState.sortDirection);
     this.totalPages = Math.ceil(this.filteredBookings.length / this.pageSize) || 1;
     this.currentPage = 1;
   }
 
+  /** The filters, then (admins/drivers only) the free-text search. */
+  private buildPredicate(): (booking: Booking) => boolean {
+    const matchesFilters = buildBookingsPredicate(this.filterState);
+    if (!(this.isAdmin || this.isDriver) || !this.searchText.trim()) return matchesFilters;
+    const matchesSearch = buildBookingSearchPredicate(this.searchText, this.isAdmin);
+    return (b) => matchesFilters(b) && matchesSearch(b);
+  }
+
+  onSearchInput(value: string): void {
+    this.searchText = value;
+    if (this.searchDebounce) clearTimeout(this.searchDebounce);
+    this.searchDebounce = setTimeout(() => this.applySearch(), 200);
+  }
+
+  clearSearch(): void {
+    if (this.searchDebounce) clearTimeout(this.searchDebounce);
+    this.searchText = '';
+    this.applySearch();
+  }
+
+  private applySearch(): void {
+    this.searchDebounce = null;
+    this.syncFiltersToUrl();
+    this.applyFilters();
+    this.applyOverstayedFilters();
+  }
+
   private syncFiltersToUrl(): void {
+    const queryParams = filterStateToQueryParams(this.filterState, this.createDefaultFilterState());
+    if (this.searchText.trim()) queryParams[SEARCH_QUERY_PARAM] = this.searchText;
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: filterStateToQueryParams(this.filterState, this.createDefaultFilterState()),
+      queryParams,
       replaceUrl: true,
     });
   }
@@ -288,8 +329,7 @@ export class BookingsPageComponent implements OnInit {
 
   /** Shares the same non-date filter criteria as the main table (status, plate, price, etc.). */
   applyOverstayedFilters(): void {
-    const predicate = buildBookingsPredicate(this.filterState);
-    const filtered = this.overstayedBookings.filter(predicate);
+    const filtered = this.overstayedBookings.filter(this.buildPredicate());
     this.filteredOverstayedBookings = sortBookings(filtered, this.overstayedSortField, this.overstayedSortDirection);
     this.overstayedTotalPages = Math.ceil(this.filteredOverstayedBookings.length / this.pageSize) || 1;
     this.overstayedCurrentPage = 1;
@@ -332,7 +372,13 @@ export class BookingsPageComponent implements OnInit {
           this.stripCustomerIdentityFilters();
         }
         if (roleInfo.isAdmin || roleInfo.isDriver) {
+          // The bookings may have been filtered before the role was known: apply the search now.
+          if (this.searchText.trim()) this.applyFilters();
           this.loadOverstayedBookings();
+        } else if (this.searchText) {
+          // The search is for admins and drivers only: drop one left in the URL.
+          this.searchText = '';
+          this.syncFiltersToUrl();
         }
       },
     });

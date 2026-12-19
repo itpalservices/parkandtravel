@@ -217,6 +217,46 @@
   color: #6b7280;
 }
 
+// Free-text search (admin/driver), right under the Columns/Filters bar
+.bookings-search {
+  position: relative;
+  max-width: 480px;
+  margin: -0.75rem 0 1.5rem;
+}
+
+.bookings-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #9ca3af;
+  pointer-events: none;
+}
+
+.bookings-search-input {
+  padding-left: 2.25rem;
+  padding-right: 2.25rem;
+  font-size: 0.875rem;
+}
+
+.bookings-search-clear {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: #6b7280;
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 0 0.25rem;
+  cursor: pointer;
+
+  &:hover {
+    color: #111827;
+  }
+}
+
 .header-actions {
   display: flex;
   align-items: center;
