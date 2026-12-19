@@ -193,9 +193,8 @@ export class CheckInDetailsModalComponent implements DoCheck, OnDestroy {
     } catch {
       // proceed with defaults
     }
-    // The mandatory toggle only binds drivers: admins always see check-in payment as optional,
-    // since they have full discretion over amount/discount/complimentary.
-    this.mandatory.set(isDriver && mandatoryCheckInPayment && !exemptMandatoryPayment);
+    // The mandatory toggle binds drivers and admins alike (unless the customer is exempt).
+    this.mandatory.set(mandatoryCheckInPayment && !exemptMandatoryPayment);
     this.paidDate = latestPaymentDate ? new Date(latestPaymentDate).toLocaleDateString() : '';
     this.paymentOpen.set(this.mandatory());
     this.refreshPayment();
