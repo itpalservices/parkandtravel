@@ -13,6 +13,8 @@ import { createReceipt, ReceiptLineInput } from './receipt.service';
 import { generateReceiptPdf } from './pdf.service';
 import { uploadPdfToS3 } from './upload.service';
 import { derivePickUpOption, formatBookingReference, markReceiptDelivered, getCheckOutOrderError } from './bookings.service';
+import { getDaysOff } from './settings.service';
+import { getDayOffError } from '../utils/daysOff.utils';
 import {
   getPriceSettings,
   calculateDays,
@@ -582,6 +584,8 @@ async function createBookingFromAuthPending(
 export async function initiatePaymentForPending(formData: GuestFormData): Promise<{ paymentUrl: string }> {
   const checkOutOrderError = getCheckOutOrderError(formData.checkInDate, formData.checkInTime, formData.checkOutDate, formData.checkOutTime);
   if (checkOutOrderError) throw new Error(checkOutOrderError);
+  const dayOffError = getDayOffError(await getDaysOff(), formData.checkInDate, formData.checkOutDate);
+  if (dayOffError) throw new Error(dayOffError);
 
   const priceSettings = await getPriceSettings();
   const vehicle = await validateFormVehicle(formData);
@@ -627,6 +631,8 @@ export async function initiatePaymentForPending(formData: GuestFormData): Promis
 export async function initiatePaymentForAuthPending(formData: AuthPendingFormData, userId: string): Promise<{ paymentUrl: string }> {
   const checkOutOrderError = getCheckOutOrderError(formData.checkInDate, formData.checkInTime, formData.checkOutDate, formData.checkOutTime);
   if (checkOutOrderError) throw new Error(checkOutOrderError);
+  const dayOffError = getDayOffError(await getDaysOff(), formData.checkInDate, formData.checkOutDate);
+  if (dayOffError) throw new Error(dayOffError);
 
   // Price on the server (the caller has already set discountPercentage from the user's profile)
   // instead of charging whatever amount the browser sent.

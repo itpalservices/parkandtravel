@@ -29,6 +29,9 @@ import {
   isSameDayCheckOutNotAfterCheckIn,
 } from '../../shared/utils/booking-dates.util';
 import { AvailabilityService, AvailabilityResult } from '../../core/services/availability.service';
+import { SettingsService } from '../../core/services/settings.service';
+import { DatepickerDayComponent } from '../../shared/components/datepicker-day/datepicker-day.component';
+import { dayOffValidator, findDayOff, nextOpenDate } from '../../shared/utils/days-off.util';
 import Swal from 'sweetalert2';
 
 @Component({
@@ -44,6 +47,7 @@ import Swal from 'sweetalert2';
     VehicleSelectComponent,
     UppercaseInputDirective,
     TimeInputComponent,
+    DatepickerDayComponent,
   ],
   templateUrl: './guest-booking.component.html',
   styleUrls: ['./guest-booking.component.scss'],
@@ -54,6 +58,9 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
   private apiService = inject(ApiService);
   private fb = inject(FormBuilder);
   private availabilityService = inject(AvailabilityService);
+  private settings = inject(SettingsService);
+  /** Days off can't be a check-in or check-out date (they are also disabled in the pickers). */
+  private readonly dayOffValidator = dayOffValidator(() => this.settings.daysOff());
   private checkInDateSubscription?: Subscription;
   private availabilitySubscription?: Subscription;
 
@@ -109,7 +116,7 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       vehicleModelId: [null as string | null],
       vehicleColorId: [null as string | null],
       flightNumber: [''],
-      checkInDate: [defaultCheckIn, Validators.required],
+      checkInDate: [defaultCheckIn, [Validators.required, this.dayOffValidator]],
       checkInTime: ['00:00', Validators.required],
       dropOffOption: [null as string | null, Validators.required],
       checkOutDate: [defaultCheckOut],
@@ -122,6 +129,27 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
     this.loadParkingTypes();
     this.loadPhoneCodes();
     this.setupCheckInDateListener();
+    this.settings.refreshDaysOff().subscribe({
+      next: () => {
+        this.moveDatesOffDaysOff();
+        ['checkInDate', 'checkOutDate'].forEach((field) => this.bookingForm.get(field)?.updateValueAndValidity());
+      },
+      error: () => {}, // the pickers simply show no days off; the server still checks them
+    });
+  }
+
+  /** The pre-filled dates are moved to the next day that is not a day off (the user can't pick one). */
+  private moveDatesOffDaysOff(): void {
+    const daysOff = this.settings.daysOff();
+    const checkIn = this.bookingForm.get('checkInDate')?.value as NgbDateStruct | null;
+    if (checkIn && findDayOff(daysOff, checkIn)) {
+      this.bookingForm.patchValue({ checkInDate: nextOpenDate(daysOff, checkIn) });
+    }
+    // Read after the check-in move: that may have moved the check-out up to the check-in day.
+    const checkOut = this.bookingForm.get('checkOutDate')?.value as NgbDateStruct | null;
+    if (checkOut && findDayOff(daysOff, checkOut)) {
+      this.bookingForm.patchValue({ checkOutDate: nextOpenDate(daysOff, checkOut) });
+    }
   }
 
   ngOnDestroy(): void {
@@ -268,6 +296,7 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
       this.bookingForm.patchValue({ checkInTime: currentTime });
     }
+    this.moveDatesOffDaysOff();
 
     this.updateMinCheckInTime();
   }
@@ -394,11 +423,11 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
   }
 
   isDateDisabled = (date: NgbDateStruct): boolean => {
-    return this.compareDates(date, this.minDate) < 0;
+    return this.compareDates(date, this.minDate) < 0 || !!findDayOff(this.settings.daysOff(), date);
   };
 
   isCheckOutDateDisabled = (date: NgbDateStruct): boolean => {
-    return this.compareDates(date, this.checkOutMinDate) < 0;
+    return this.compareDates(date, this.checkOutMinDate) < 0 || !!findDayOff(this.settings.daysOff(), date);
   };
 
   readonly checkInTimeMessages = {
@@ -440,7 +469,7 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
     const returnFields = ['flightNumber', 'checkOutDate', 'checkOutTime'];
     if (this.returnDetailsEnabled) {
       this.bookingForm.get('flightNumber')?.setValidators([Validators.required]);
-      this.bookingForm.get('checkOutDate')?.setValidators([Validators.required]);
+      this.bookingForm.get('checkOutDate')?.setValidators([Validators.required, this.dayOffValidator]);
       this.bookingForm.get('checkOutTime')?.setValidators([Validators.required, this.checkOutAfterCheckInValidator]);
     } else {
       returnFields.forEach(field => {
@@ -579,6 +608,7 @@ export class GuestBookingComponent implements OnInit, OnDestroy {
       checkOutTime: '00:00',
       dropOffOption: null,
     });
+    this.moveDatesOffDaysOff();
     this.applyReturnDetailsValidators();
     this.washServiceEnabled = false;
     this.showPaymentButtonOnSuccess = false;

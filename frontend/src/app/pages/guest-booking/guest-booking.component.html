@@ -260,6 +260,7 @@
                   #dpCheckIn="ngbDatepicker"
                   [minDate]="minDate"
                   [markDisabled]="isDateDisabled"
+                  [dayTemplate]="bookingDay"
                   (dateSelect)="onCheckInDateSelect($event)"
                   (click)="dpCheckIn.toggle()"
                   readonly
@@ -365,6 +366,7 @@
                     #dpCheckOut="ngbDatepicker"
                     [minDate]="checkOutMinDate"
                     [markDisabled]="isCheckOutDateDisabled"
+                    [dayTemplate]="bookingDay"
                     (dateSelect)="onCheckOutDateSelect($event); onCheckOutDateChange()"
                     (click)="dpCheckOut.toggle()"
                     readonly
@@ -539,3 +541,8 @@
     }
   </div>
 </div>
+
+<!-- Day cells of the booking date pickers: days off are struck through with their name as a tooltip. -->
+<ng-template #bookingDay let-date let-currentMonth="currentMonth" let-selected="selected" let-disabled="disabled" let-focused="focused">
+  <div appDatepickerDay [date]="date" [currentMonth]="currentMonth" [selected]="selected" [disabled]="disabled" [focused]="focused"></div>
+</ng-template>

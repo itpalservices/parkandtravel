@@ -6,6 +6,8 @@ import Swal from 'sweetalert2';
 import { ApiService } from '../../../../core/services/api.service';
 import { AvailabilityResult, AvailabilityService } from '../../../../core/services/availability.service';
 import { RoleService, UserRoleInfo } from '../../../../core/services/role.service';
+import { SettingsService } from '../../../../core/services/settings.service';
+import { dayOffValidator, findDayOff, nextOpenDate } from '../../../../shared/utils/days-off.util';
 import { BookingDetails, ParkingType, ParkingTypesResponse } from '../../../../shared';
 import { PhoneCode } from '../../../../shared/models/phone-codes.model';
 import { Car, UserProfile } from '../../../../shared/models/user-profile.model';
@@ -51,7 +53,14 @@ export class BookingDetailsState implements OnDestroy {
   private apiService = inject(ApiService);
   private fb = inject(FormBuilder);
   private roleService = inject(RoleService);
+  private settings = inject(SettingsService);
   private checkInDateSubscription?: Subscription;
+  /**
+   * Days off can't be a check-in or check-out date (they are also disabled in the pickers). A date
+   * the booking already has stays valid: it may have been booked before the day was set as off.
+   */
+  private readonly checkInDayOffValidator = dayOffValidator(() => this.settings.daysOff(), () => this.existingBooking?.dateFrom);
+  private readonly checkOutDayOffValidator = dayOffValidator(() => this.settings.daysOff(), () => this.existingBooking?.dateTo);
 
   editEmail: string | null = null;
 
@@ -157,6 +166,36 @@ export class BookingDetailsState implements OnDestroy {
     this.loadPhoneCodes();
     this.setupCheckInDateListener();
     this.initCarForm();
+    this.loadDaysOff();
+  }
+
+  /** Fetches the days off again (an admin may have changed them) and re-checks the dates against them. */
+  private loadDaysOff(): void {
+    this.settings.refreshDaysOff().subscribe({
+      next: () => {
+        this.moveDatesOffDaysOff();
+        ['checkInDate', 'checkOutDate'].forEach((field) => this.bookingForm.get(field)?.updateValueAndValidity());
+      },
+      error: () => {}, // the pickers simply show no days off; the server still checks them
+    });
+  }
+
+  /**
+   * New booking: the pre-filled dates are moved to the next day that is not a day off (the user
+   * can't pick one). An existing booking keeps its dates.
+   */
+  private moveDatesOffDaysOff(): void {
+    if (this.formType !== FormType.NewBooking) return;
+    const daysOff = this.settings.daysOff();
+    const checkIn = this.bookingForm.get('checkInDate')?.value as NgbDateStruct | null;
+    if (checkIn && findDayOff(daysOff, checkIn)) {
+      this.bookingForm.patchValue({ checkInDate: nextOpenDate(daysOff, checkIn) });
+    }
+    // Read after the check-in move: that may have moved the check-out up to the check-in day.
+    const checkOut = this.bookingForm.get('checkOutDate')?.value as NgbDateStruct | null;
+    if (checkOut && findDayOff(daysOff, checkOut)) {
+      this.bookingForm.patchValue({ checkOutDate: nextOpenDate(daysOff, checkOut) });
+    }
   }
 
   /** New booking: applies the user's role (profile, cars, date limits). */
@@ -184,7 +223,7 @@ export class BookingDetailsState implements OnDestroy {
       vehicleModelId: [null as string | null],
       vehicleColorId: [null as string | null],
       flightNumber: [''],
-      checkInDate: [defaultCheckIn, Validators.required],
+      checkInDate: [defaultCheckIn, [Validators.required, this.checkInDayOffValidator]],
       checkInTime: ['00:00', Validators.required],
       dropOffOption: [null as string | null, Validators.required],
       checkOutDate: [defaultCheckOut],
@@ -276,7 +315,7 @@ export class BookingDetailsState implements OnDestroy {
 
     if (hasReturnDetails) {
       this.bookingForm.get('flightNumber')?.setValidators([Validators.required]);
-      this.bookingForm.get('checkOutDate')?.setValidators([Validators.required]);
+      this.bookingForm.get('checkOutDate')?.setValidators([Validators.required, this.checkOutDayOffValidator]);
       this.bookingForm.get('checkOutTime')?.setValidators([Validators.required, this.checkOutAfterCheckInValidator]);
       ['flightNumber', 'checkOutDate', 'checkOutTime'].forEach((field) => {
         this.bookingForm.get(field)?.updateValueAndValidity({ emitEvent: false });
@@ -352,7 +391,7 @@ export class BookingDetailsState implements OnDestroy {
     const returnFields = ['flightNumber', 'checkOutDate', 'checkOutTime'];
     if (this.returnDetailsEnabled) {
       this.bookingForm.get('flightNumber')?.setValidators([Validators.required]);
-      this.bookingForm.get('checkOutDate')?.setValidators([Validators.required]);
+      this.bookingForm.get('checkOutDate')?.setValidators([Validators.required, this.checkOutDayOffValidator]);
       this.bookingForm.get('checkOutTime')?.setValidators([Validators.required, this.checkOutAfterCheckInValidator]);
     } else {
       returnFields.forEach((field) => {
@@ -857,6 +896,7 @@ export class BookingDetailsState implements OnDestroy {
         checkOutDate: newMinDate,
       });
     }
+    this.moveDatesOffDaysOff();
 
     const now = new Date();
     const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
@@ -1183,7 +1223,7 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   isDateDisabled = (date: NgbDateStruct): boolean => {
-    return this.compareDates(date, this.minDate) < 0;
+    return this.compareDates(date, this.minDate) < 0 || !!findDayOff(this.settings.daysOff(), date);
   };
 
   readonly checkInTimeMessages = {
@@ -1195,7 +1235,7 @@ export class BookingDetailsState implements OnDestroy {
   };
 
   isCheckOutDateDisabled = (date: NgbDateStruct): boolean => {
-    return this.compareDates(date, this.checkOutMinDate) < 0;
+    return this.compareDates(date, this.checkOutMinDate) < 0 || !!findDayOff(this.settings.daysOff(), date);
   };
 
   /** On a same-day booking the check-out time must be later than the check-in time. */

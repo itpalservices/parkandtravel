@@ -1053,3 +1053,60 @@
     max-width: 60px;
   }
 }
+
+// Days Off (settings)
+.days-off-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  .days-off-date {
+    width: 190px;
+  }
+
+  .days-off-name {
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .days-off-yearly {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+
+    .form-check-input {
+      margin: 0;
+    }
+  }
+}
+
+.days-off-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  max-width: 520px;
+}
+
+.days-off-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.875rem;
+
+  .days-off-item-date {
+    min-width: 130px;
+    font-weight: 500;
+  }
+
+  .days-off-item-name {
+    flex: 1;
+    color: #6b7280;
+  }
+}

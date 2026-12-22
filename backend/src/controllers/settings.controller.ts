@@ -4,19 +4,22 @@ import {
   updateSettings,
   isGuestFormEnabled,
   getTimeFormat,
+  getDaysOff,
+  countActiveBookingsOnDaysOff,
   parseTimeFormat,
   ConfigurationSettings,
   PARKING_TYPE_IDS,
 } from "../services/settings.service";
 import { AuthUser } from "../middleware/auth.middleware";
+import { normalizeDaysOff } from "../utils/daysOff.utils";
 
 export async function getPublicSettingsHandler(
   req: Request,
   res: Response
 ): Promise<void> {
   try {
-    const [showGuestForm, timeFormat] = await Promise.all([isGuestFormEnabled(), getTimeFormat()]);
-    res.json({ showGuestForm, timeFormat });
+    const [showGuestForm, timeFormat, daysOff] = await Promise.all([isGuestFormEnabled(), getTimeFormat(), getDaysOff()]);
+    res.json({ showGuestForm, timeFormat, daysOff });
   } catch (error) {
     console.error("Error getting public settings:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -121,6 +124,11 @@ export async function updateSettingsHandler(
       return;
     }
 
+    if (data.daysOff !== undefined && !Array.isArray(data.daysOff)) {
+      res.status(400).json({ error: "Days off must be a list" });
+      return;
+    }
+
     if (
       data.defaultParkingType !== undefined &&
       !PARKING_TYPE_IDS.includes(data.defaultParkingType as any)
@@ -168,6 +176,8 @@ export async function updateSettingsHandler(
       showGuestForm: data.showGuestForm !== undefined ? Boolean(data.showGuestForm) : true,
       // Left unchanged when not sent.
       timeFormat: data.timeFormat !== undefined ? parseTimeFormat(data.timeFormat) : undefined,
+      // Left unchanged when not sent.
+      daysOff: data.daysOff !== undefined ? normalizeDaysOff(data.daysOff) : undefined,
     };
 
     if (validatedData.availableUncovered && validatedData.availableUncovered > 0) {
@@ -192,8 +202,15 @@ export async function updateSettingsHandler(
       }
     }
 
+    // Days off added by this save: existing active bookings on them stay valid, but the admin is told.
+    const previousDaysOff = validatedData.daysOff !== undefined ? await getDaysOff() : [];
     const settings = await updateSettings(validatedData);
-    res.json(settings);
+    const previousDates = new Set(previousDaysOff.map((d) => d.date));
+    const addedDaysOff = validatedData.daysOff !== undefined
+      ? settings.daysOff.filter((d) => !previousDates.has(d.date))
+      : [];
+    const daysOffConflicts = await countActiveBookingsOnDaysOff(addedDaysOff);
+    res.json({ ...settings, daysOffConflicts });
   } catch (error) {
     console.error("Error updating settings:", error);
     res.status(500).json({ error: "Internal server error" });

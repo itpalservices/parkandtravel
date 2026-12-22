@@ -15,7 +15,7 @@ import {
   Validators,
   FormsModule,
 } from '@angular/forms';
-import { NgbDropdownModule, NgbModalModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbCalendar, NgbDateStruct, NgbDatepickerModule, NgbDropdownModule, NgbModalModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { FormFieldErrorComponent } from '../../shared/components/form-field-error/form-field-error.component';
 import { VehicleSelectComponent } from '../../shared/components/vehicle-select/vehicle-select.component';
 import { UppercaseInputDirective } from '../../shared/directives/uppercase-input.directive';
@@ -24,6 +24,7 @@ import { UserProfileService } from '../../core/services/user-profile.service';
 import { RoleService, UserRoleInfo } from '../../core/services/role.service';
 import { SettingsService, ConfigurationSettings, TimeFormat } from '../../core/services/settings.service';
 import Swal from 'sweetalert2';
+import { DayOff, dateStructToYmd, formatDayOffDate, sortDaysOff } from '../../shared/utils/days-off.util';
 import { Car, UserProfile } from '../../shared/models/user-profile.model';
 import { PhoneCode } from '../../shared/models/phone-codes.model';
 
@@ -36,6 +37,7 @@ import { PhoneCode } from '../../shared/models/phone-codes.model';
     FormsModule,
     NgbDropdownModule,
     NgbModalModule,
+    NgbDatepickerModule,
     FormFieldErrorComponent,
     UppercaseInputDirective,
     VehicleSelectComponent,
@@ -72,6 +74,16 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
   returnDetailsDefault = false;
   showGuestForm = true;
   timeFormat: TimeFormat = '24h';
+
+  // Days Off: dates on which bookings can't check in or out (saved with the other settings).
+  private calendar = inject(NgbCalendar);
+  daysOff: DayOff[] = [];
+  newDayOffDate: NgbDateStruct | null = null;
+  newDayOffYearly = false;
+  newDayOffName = '';
+  dayOffError = '';
+  readonly dayOffMinDate: NgbDateStruct = this.calendar.getToday();
+  readonly formatDayOffDate = formatDayOffDate;
   defaultParkingType = 'parkingType_covered';
   availableAfter = 0;
   priceIncrementsCovered: number[] = [];
@@ -251,6 +263,7 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
         this.returnDetailsDefault = settings.returnDetailsDefault ?? false;
         this.showGuestForm = settings.showGuestForm ?? true;
         this.timeFormat = settings.timeFormat === '12h' ? '12h' : '24h';
+        this.daysOff = settings.daysOff ?? [];
         this.offerWashService = settings.priceWash !== null;
         this.priceIncrementsCovered = settings.priceIncrementsCovered || [];
         this.priceIncrementsUncovered = settings.priceIncrementsUncovered || [];
@@ -326,6 +339,12 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
       return;
     }
 
+    // A day off chosen but not yet added to the list is added now rather than lost.
+    if (this.newDayOffDate && !this.addDayOff()) {
+      this.settingsSaveError = `Days Off: ${this.dayOffError}`;
+      return;
+    }
+
     const formValue = this.settingsForm.getRawValue();
 
     if (!this.canSetPriceUncovered && formValue.priceUncovered) {
@@ -387,13 +406,25 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
       returnDetailsDefault: this.returnDetailsDefault,
       defaultParkingType: this.defaultParkingType,
       showGuestForm: this.showGuestForm,
-      timeFormat: this.timeFormat
+      timeFormat: this.timeFormat,
+      daysOff: this.daysOff
     };
 
     this.settingsService.updateSettings(data).subscribe({
-      next: () => {
+      next: (saved) => {
         this.savingSettings = false;
         this.settingsSubmitted = false;
+        this.daysOff = saved.daysOff ?? this.daysOff;
+        const conflicts = saved.daysOffConflicts ?? 0;
+        if (conflicts > 0) {
+          Swal.fire({
+            icon: 'warning',
+            title: 'Settings saved',
+            text: `${conflicts} existing booking${conflicts === 1 ? ' has' : 's have'} a check-in or check-out on a day off you just added. ` +
+              `They stay valid; you may want to contact the customer${conflicts === 1 ? '' : 's'}.`,
+          });
+          return;
+        }
         Swal.mixin({
           toast: true,
           position: 'top-end',
@@ -415,6 +446,37 @@ export class UserProfileComponent implements OnInit, OnDestroy, AfterViewChecked
 
   get sf() {
     return this.settingsForm.controls;
+  }
+
+  /** dd/mm/yyyy for the Days Off date input. */
+  get newDayOffDateLabel(): string {
+    const d = this.newDayOffDate;
+    return d ? `${String(d.day).padStart(2, '0')}/${String(d.month).padStart(2, '0')}/${d.year}` : '';
+  }
+
+  /** Adds the chosen date to the Days Off list (saved with Save Settings). Returns false when it can't. */
+  addDayOff(): boolean {
+    this.dayOffError = '';
+    if (!this.newDayOffDate) {
+      this.dayOffError = 'Choose a date first';
+      return false;
+    }
+    const ymd = dateStructToYmd(this.newDayOffDate);
+    const date = this.newDayOffYearly ? ymd.substring(5) : ymd;
+    if (this.daysOff.some((d) => d.date === date)) {
+      this.dayOffError = `${formatDayOffDate({ date, name: null })} is already in the list`;
+      return false;
+    }
+    const name = this.newDayOffName.trim().slice(0, 60) || null;
+    this.daysOff = sortDaysOff([...this.daysOff, { date, name }], this.calendar.getToday());
+    this.newDayOffDate = null;
+    this.newDayOffYearly = false;
+    this.newDayOffName = '';
+    return true;
+  }
+
+  removeDayOff(dayOff: DayOff): void {
+    this.daysOff = this.daysOff.filter((d) => d !== dayOff);
   }
 
   addIncrement(type: 'covered' | 'uncovered'): void {

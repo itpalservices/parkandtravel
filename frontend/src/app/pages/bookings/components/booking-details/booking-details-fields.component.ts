@@ -12,6 +12,7 @@ import { BookingDetailsState } from './booking-details.state';
  * The booking's fields: customer, vehicle (with the customer's saved cars), dates, parking type,
  * wash service and the price summary. Shows the BookingDetailsState provided by the parent screen.
  */
+import { DatepickerDayComponent } from '../../../../shared/components/datepicker-day/datepicker-day.component';
 @Component({
   selector: 'app-booking-details-fields',
   standalone: true,
@@ -25,6 +26,7 @@ import { BookingDetailsState } from './booking-details.state';
     VehicleSelectComponent,
     UppercaseInputDirective,
     TimeInputComponent,
+    DatepickerDayComponent,
   ],
   templateUrl: './booking-details-fields.component.html',
   styleUrls: ['./booking-details-fields.component.scss'],

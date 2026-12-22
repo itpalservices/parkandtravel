@@ -507,6 +507,71 @@
               </div>
 
               <div class="settings-group">
+                <h4>Days Off</h4>
+                <small class="form-text text-muted" style="margin-bottom: 12px; display: block;">
+                  Dates on which bookings can't check in or check out. They are disabled in the booking date pickers;
+                  a stay may still span them. Tick "Every year" for a date that repeats (e.g. 01/01).
+                </small>
+
+                <div class="days-off-add">
+                  <div class="input-group days-off-date">
+                    <input
+                      class="form-control"
+                      placeholder="dd/mm/yyyy"
+                      aria-label="Day off date"
+                      ngbDatepicker
+                      #dpDayOff="ngbDatepicker"
+                      [minDate]="dayOffMinDate"
+                      [value]="newDayOffDateLabel"
+                      (dateSelect)="newDayOffDate = $event; dayOffError = ''"
+                      (click)="dpDayOff.toggle()"
+                      readonly
+                    />
+                    <button class="btn btn-outline-secondary" type="button" aria-label="Choose date" (click)="dpDayOff.toggle()">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                      </svg>
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    class="form-control days-off-name"
+                    placeholder="Name (optional), e.g. Christmas"
+                    aria-label="Day off name"
+                    maxlength="60"
+                    [(ngModel)]="newDayOffName"
+                    [ngModelOptions]="{ standalone: true }"
+                    (keydown.enter)="addDayOff(); $event.preventDefault()"
+                  />
+                  <label class="form-check-label days-off-yearly">
+                    <input type="checkbox" class="form-check-input" [(ngModel)]="newDayOffYearly" [ngModelOptions]="{ standalone: true }" />
+                    Every year
+                  </label>
+                  <button type="button" class="btn btn-sm btn-outline-primary" (click)="addDayOff()">Add</button>
+                </div>
+                @if (dayOffError) {
+                  <div class="text-danger small mt-1">{{ dayOffError }}</div>
+                }
+
+                @if (daysOff.length > 0) {
+                  <div class="days-off-list">
+                    @for (dayOff of daysOff; track dayOff.date) {
+                      <div class="days-off-item">
+                        <span class="days-off-item-date">{{ formatDayOffDate(dayOff) }}</span>
+                        <span class="days-off-item-name">{{ dayOff.name || '' }}</span>
+                        <button type="button" class="pricing-remove" [attr.aria-label]="'Remove ' + formatDayOffDate(dayOff)" (click)="removeDayOff(dayOff)">&times;</button>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="text-muted small mt-2">No days off set.</div>
+                }
+              </div>
+
+              <div class="settings-group">
                 <h4>Car Wash Service</h4>
 
                 <div class="wash-service-toggle">

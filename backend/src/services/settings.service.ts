@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma";
+import { DayOff, findDayOff, normalizeDaysOff, todayDateString } from "../utils/daysOff.utils";
 
 export interface ConfigurationSettings {
   availableUncovered: number | null;
@@ -20,6 +21,8 @@ export interface ConfigurationSettings {
   defaultParkingType: string;
   showGuestForm: boolean;
   timeFormat: TimeFormat;
+  /** Dates on which bookings can't check in or out (see utils/daysOff.utils.ts). */
+  daysOff: DayOff[];
 }
 
 /** How times are shown and entered in every time field: 24-hour ("14:30") or 12-hour ("02:30 PM"). */
@@ -48,7 +51,8 @@ const SETTING_KEYS = {
   returnDetailsDefault: "configurationSetting_returnDetailsDefault",
   defaultParkingType: "configurationSetting_defaultParkingType",
   showGuestForm: "configurationSetting_showGuestForm",
-  timeFormat: "configurationSetting_timeFormat"
+  timeFormat: "configurationSetting_timeFormat",
+  daysOff: "configurationSetting_daysOff"
 };
 
 interface SettingRow {
@@ -89,8 +93,47 @@ export async function getSettings(): Promise<ConfigurationSettings> {
     returnDetailsDefault: parseBoolean(settingsMap.get(SETTING_KEYS.returnDetailsDefault)),
     defaultParkingType: parseParkingTypeId(settingsMap.get(SETTING_KEYS.defaultParkingType)),
     showGuestForm: parseBoolean(settingsMap.get(SETTING_KEYS.showGuestForm)),
-    timeFormat: parseTimeFormat(settingsMap.get(SETTING_KEYS.timeFormat))
+    timeFormat: parseTimeFormat(settingsMap.get(SETTING_KEYS.timeFormat)),
+    daysOff: parseDaysOff(settingsMap.get(SETTING_KEYS.daysOff))
   };
+}
+
+function parseDaysOff(value: string | null | undefined): DayOff[] {
+  if (!value) return [];
+  try {
+    return normalizeDaysOff(JSON.parse(value));
+  } catch {
+    return [];
+  }
+}
+
+/** Public (no login needed): the booking forms disable these dates, and bookings are checked against them. */
+export async function getDaysOff(): Promise<DayOff[]> {
+  const result = await prisma.$queryRawUnsafe<{ value: string | null }[]>(
+    `SELECT value FROM configuration_settings WHERE id = $1`,
+    SETTING_KEYS.daysOff
+  );
+  return parseDaysOff(result[0]?.value);
+}
+
+/**
+ * How many active bookings (Created, Checked-In or Parked) have a check-in or check-out from today
+ * on that falls on one of `daysOff`. Shown to the admin when new days off are saved.
+ */
+export async function countActiveBookingsOnDaysOff(daysOff: DayOff[]): Promise<number> {
+  if (daysOff.length === 0) return 0;
+  const today = todayDateString();
+  const rows = await prisma.$queryRawUnsafe<{ dateFrom: Date | null; dateTo: Date | null }[]>(
+    `SELECT "dateFrom", "dateTo" FROM bookings
+     WHERE deleteflag = 0
+       AND "bookingStatusId" IN ('bookingStatus_created', 'bookingStatus_checkedIn', 'bookingStatus_parked')
+       AND ("dateFrom" >= $1::date OR "dateTo" >= $1::date)`,
+    today
+  );
+  const ymd = (d: Date | null): string | null => (d ? d.toISOString().substring(0, 10) : null);
+  return rows.filter((r) =>
+    [ymd(r.dateFrom), ymd(r.dateTo)].some((date) => date !== null && date >= today && findDayOff(date, daysOff) !== null)
+  ).length;
 }
 
 /** Public (no login needed): the guest form and every time field use it. */
@@ -254,6 +297,13 @@ export async function updateSettings(
     updates.push({
       id: SETTING_KEYS.timeFormat,
       value: parseTimeFormat(data.timeFormat),
+    });
+  }
+
+  if (data.daysOff !== undefined) {
+    updates.push({
+      id: SETTING_KEYS.daysOff,
+      value: JSON.stringify(normalizeDaysOff(data.daysOff)),
     });
   }
 

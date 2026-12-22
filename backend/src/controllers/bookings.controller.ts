@@ -42,10 +42,21 @@ import {
   dismissUndeliveredReceiptBookings,
 } from "../services/bookings.service";
 import { AuthUser } from "../middleware/auth.middleware";
-import { getAvailableAfterDays } from "../services/settings.service";
+import { getAvailableAfterDays, getDaysOff } from "../services/settings.service";
+import { getDayOffError } from "../utils/daysOff.utils";
 import { getUserDiscount } from "../services/auth0.service";
 import { prisma } from "../lib/prisma";
 import { updateShiftActivity, getOpenShiftId } from "../services/shifts.service";
+
+/** The error for a check-in/check-out on a day off (dates the booking already has are accepted), or null. */
+async function getBookingDayOffError(
+  checkInDate: string | null | undefined,
+  checkOutDate: string | null | undefined,
+  existing?: { dateFrom?: string | null; dateTo?: string | null },
+): Promise<string | null> {
+  if (!checkInDate && !checkOutDate) return null;
+  return getDayOffError(await getDaysOff(), checkInDate, checkOutDate, existing);
+}
 
 export async function listBookings(req: Request, res: Response): Promise<void> {
   try {
@@ -322,6 +333,12 @@ export async function createGuestBooking(
       return;
     }
 
+    const dayOffError = await getBookingDayOffError(checkInDate, checkOutDate);
+    if (dayOffError) {
+      res.status(400).json({ error: dayOffError });
+      return;
+    }
+
     const availableAfterDays = await getAvailableAfterDays();
     const daysRequired = Math.max(1, availableAfterDays);
     const today = new Date();
@@ -412,6 +429,12 @@ export async function createBooking(
     const checkOutOrderError = getCheckOutOrderError(checkInDate, checkInTime, checkOutDate, checkOutTime);
     if (checkOutOrderError) {
       res.status(400).json({ error: checkOutOrderError });
+      return;
+    }
+
+    const dayOffError = await getBookingDayOffError(checkInDate, checkOutDate);
+    if (dayOffError) {
+      res.status(400).json({ error: dayOffError });
       return;
     }
 
@@ -570,6 +593,13 @@ export async function updateBooking(
       return;
     }
 
+    // A date the booking already has stays valid even if it has since been set as a day off.
+    const dayOffError = await getBookingDayOffError(checkInDate, checkOutDate, existingBooking);
+    if (dayOffError) {
+      res.status(400).json({ error: dayOffError });
+      return;
+    }
+
     const isAdmin = authUser?.role === "admin";
 
     let userId: string | null | undefined;
@@ -663,6 +693,16 @@ export async function stageBookingUpdate(
       return;
     }
 
+    // A date the booking already has stays valid even if it has since been set as a day off.
+    if (checkInDate || checkOutDate) {
+      const stored = await getBookingById(id);
+      const dayOffError = await getBookingDayOffError(checkInDate, checkOutDate, stored ?? undefined);
+      if (dayOffError) {
+        res.status(400).json({ error: dayOffError });
+        return;
+      }
+    }
+
     const authUser = req.authUser;
     const isAdmin = authUser?.role === 'admin' || authUser?.role === 'driver';
     const actingUserId = userId || authUser?.sub || null;
@@ -749,6 +789,12 @@ export async function updateParkedBooking(
 
     if (!AT_FACILITY_STATUSES.includes(existingBooking.bookingStatusId ?? '')) {
       res.status(400).json({ error: "Only checked-in or parked bookings can be updated through this endpoint" });
+      return;
+    }
+
+    const dayOffError = await getBookingDayOffError(null, checkOutDate, existingBooking);
+    if (dayOffError) {
+      res.status(400).json({ error: dayOffError });
       return;
     }
 
@@ -952,6 +998,12 @@ export async function checkInBookingHandler(req: Request, res: Response): Promis
     const checkOutOrderError = getCheckOutOrderError(existing.dateFrom, existing.timeFrom, b.checkOutDate, b.checkOutTime);
     if (checkOutOrderError) {
       res.status(400).json({ error: checkOutOrderError });
+      return;
+    }
+
+    const dayOffError = await getBookingDayOffError(null, b.checkOutDate, existing);
+    if (dayOffError) {
+      res.status(400).json({ error: dayOffError });
       return;
     }
 

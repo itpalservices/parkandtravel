@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, map, tap } from 'rxjs';
+import { DayOff } from '../../shared/utils/days-off.util';
 
 /** How every time field is shown and entered: 24-hour ("14:30") or 12-hour ("02:30 PM"). */
 export type TimeFormat = '24h' | '12h';
@@ -25,11 +26,19 @@ export interface ConfigurationSettings {
   defaultParkingType: string;
   showGuestForm: boolean;
   timeFormat: TimeFormat;
+  /** Dates on which bookings can't check in or out. */
+  daysOff: DayOff[];
+}
+
+/** The save response: the settings, plus how many active bookings fall on the days off just added. */
+export interface SavedConfigurationSettings extends ConfigurationSettings {
+  daysOffConflicts?: number;
 }
 
 export interface PublicConfigurationSettings {
   showGuestForm: boolean;
   timeFormat: TimeFormat;
+  daysOff?: DayOff[];
 }
 
 @Injectable({
@@ -45,14 +54,31 @@ export class SettingsService {
    */
   readonly timeFormat = signal<TimeFormat>('24h');
 
+  /** The days off, for the booking date pickers. Fetched by refreshDaysOff() when a booking form opens. */
+  readonly daysOff = signal<DayOff[]>([]);
+
   getSettings(): Observable<ConfigurationSettings> {
     return this.http.get<ConfigurationSettings>('/api/settings');
   }
 
-  updateSettings(data: Partial<ConfigurationSettings>): Observable<ConfigurationSettings> {
-    return this.http.put<ConfigurationSettings>('/api/settings', data).pipe(
-      // Apply a changed format right away to every open time field.
-      tap((saved) => { if (saved?.timeFormat) this.timeFormat.set(saved.timeFormat); }),
+  updateSettings(data: Partial<ConfigurationSettings>): Observable<SavedConfigurationSettings> {
+    return this.http.put<SavedConfigurationSettings>('/api/settings', data).pipe(
+      // Apply a changed format and days off right away to every open field.
+      tap((saved) => {
+        if (saved?.timeFormat) this.timeFormat.set(saved.timeFormat);
+        if (saved?.daysOff) this.daysOff.set(saved.daysOff);
+      }),
+    );
+  }
+
+  /**
+   * Fetches the days off again (an admin may have changed them since the app loaded) and returns
+   * them once loaded. Public endpoint: works for guests too.
+   */
+  refreshDaysOff(): Observable<DayOff[]> {
+    return this.getPublicSettings().pipe(
+      map((settings) => settings?.daysOff ?? []),
+      tap((daysOff) => this.daysOff.set(daysOff)),
     );
   }
 

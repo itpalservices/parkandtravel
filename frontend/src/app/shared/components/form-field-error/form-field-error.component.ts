@@ -31,6 +31,10 @@ export class FormFieldErrorComponent {
       }
     }
 
+    if (errors['dayOff']) {
+      const name = errors['dayOff'].name ? ` (${errors['dayOff'].name})` : '';
+      return `${this.fieldName} is a day off${name}, please choose another date`;
+    }
     if (errors['required']) {
       return `${this.fieldName} can not be empty, please enter required information`;
     }
