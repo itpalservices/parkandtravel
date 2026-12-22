@@ -24,7 +24,9 @@ const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1);
  * Whatever the display, the bound value is always a 24-hour "HH:mm" string (or null until both
  * hour and minute are chosen), so forms, validation and the API are unaffected by the setting.
  *
- * Works with formControlName / formControl / ngModel. Optional `min` ("HH:mm") adds a `minTime` error.
+ * Works with formControlName / formControl / ngModel. Optional `min` ("HH:mm") hides the hours,
+ * minutes and AM/PM before it and adds a `minTime` error (for a value set before the limit, e.g.
+ * one already stored). The selected value is always kept in its list so it stays visible.
  */
 @Component({
   selector: 'app-time-input',
@@ -37,7 +39,7 @@ const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1);
       (change)="onHourSelect($any($event.target).value)"
     >
       <option value="" disabled [selected]="hour24 === null">--</option>
-      @for (h of hourOptions(); track h) {
+      @for (h of hourList(); track h) {
         <option [value]="h" [selected]="hourOptionValue() === '' + h">{{ is12h() ? h : pad(h) }}</option>
       }
     </select>
@@ -49,7 +51,7 @@ const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1);
       (change)="onMinuteSelect($any($event.target).value)"
     >
       <option value="" disabled [selected]="minute === null">--</option>
-      @for (m of minutes; track m) {
+      @for (m of minuteList(); track m) {
         <option [value]="m" [selected]="minute === m">{{ pad(m) }}</option>
       }
     </select>
@@ -60,7 +62,9 @@ const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1);
         [disabled]="disabled"
         (change)="onMeridiemSelect($any($event.target).value)"
       >
-        <option value="AM" [selected]="meridiem === 'AM'">AM</option>
+        @if (showAm()) {
+          <option value="AM" [selected]="meridiem === 'AM'">AM</option>
+        }
         <option value="PM" [selected]="meridiem === 'PM'">PM</option>
       </select>
     }
@@ -98,7 +102,45 @@ export class TimeInputComponent implements ControlValueAccessor, Validator, OnCh
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['min']) this.onValidatorChange();
+    if (changes['min']) {
+      this.preferPmWhenAmIsHidden();
+      this.onValidatorChange();
+    }
+  }
+
+  /** The limit as [hour, minute], or null when there is none. */
+  private minParts(): [number, number] | null {
+    const match = /^(\d{1,2}):(\d{2})/.exec(this.min ?? '');
+    return match ? [Number(match[1]), Number(match[2])] : null;
+  }
+
+  /** Hours to offer: none before the limit's hour (the selected one is always kept). */
+  hourList(): number[] {
+    const base = this.hourOptions();
+    const min = this.minParts();
+    if (!min) return base;
+    return base.filter((h) => {
+      const h24 = this.is12h() ? to24Hour(h, this.meridiem) : h;
+      return h24 >= min[0] || h24 === this.hour24;
+    });
+  }
+
+  /** Minutes to offer: in the limit's own hour, none before its minute. */
+  minuteList(): number[] {
+    const min = this.minParts();
+    if (!min || this.hour24 !== min[0]) return MINUTES;
+    return MINUTES.filter((m) => m >= min[1] || m === this.minute);
+  }
+
+  /** 12-hour mode: AM goes when the limit is in the afternoon, unless an AM time is selected. */
+  showAm(): boolean {
+    const min = this.minParts();
+    return !min || min[0] < 12 || (this.hour24 !== null && this.hour24 < 12);
+  }
+
+  /** With no hour chosen yet, start on PM when every AM hour is hidden. */
+  private preferPmWhenAmIsHidden(): void {
+    if (this.hour24 === null && !this.showAm()) this.meridiem = 'PM';
   }
 
   /** The value the hour dropdown shows, in the current format. */
@@ -110,6 +152,11 @@ export class TimeInputComponent implements ControlValueAccessor, Validator, OnCh
   onHourSelect(value: string): void {
     const hour = Number(value);
     this.hour24 = this.is12h() ? to24Hour(hour, this.meridiem) : hour;
+    // Moving onto the limit's hour: a minute before the limit is no longer offered, so take the first one that is.
+    const min = this.minParts();
+    if (min && this.hour24 === min[0] && this.minute !== null && this.minute < min[1]) {
+      this.minute = min[1];
+    }
     this.emit();
   }
 
@@ -141,6 +188,7 @@ export class TimeInputComponent implements ControlValueAccessor, Validator, OnCh
       this.hour24 = null;
       this.minute = null;
       this.meridiem = 'AM';
+      this.preferPmWhenAmIsHidden();
     }
   }
 

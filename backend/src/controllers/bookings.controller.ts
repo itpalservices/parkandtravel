@@ -47,6 +47,7 @@ import { getDayOffError } from "../utils/daysOff.utils";
 import { getUserDiscount } from "../services/auth0.service";
 import { prisma } from "../lib/prisma";
 import { updateShiftActivity, getOpenShiftId } from "../services/shifts.service";
+import { addDays, todayLocal } from "../utils/localDate.utils";
 
 /** The error for a check-in/check-out on a day off (dates the booking already has are accepted), or null. */
 async function getBookingDayOffError(
@@ -341,12 +342,7 @@ export async function createGuestBooking(
 
     const availableAfterDays = await getAvailableAfterDays();
     const daysRequired = Math.max(1, availableAfterDays);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const minDate = new Date(today);
-    minDate.setDate(minDate.getDate() + daysRequired);
-    const minDateStr = minDate.toISOString().split('T')[0];
-    if (checkInDate < minDateStr) {
+    if (checkInDate < addDays(todayLocal(), daysRequired)) {
       res.status(400).json({ error: `Bookings must be made at least ${daysRequired} day(s) in advance` });
       return;
     }
@@ -441,12 +437,7 @@ export async function createBooking(
     if (authUser?.role === "user") {
       const availableAfterDays = await getAvailableAfterDays();
       if (availableAfterDays > 0) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const minDate = new Date(today);
-        minDate.setDate(minDate.getDate() + availableAfterDays);
-        const minDateStr = minDate.toISOString().split('T')[0];
-        if (checkInDate < minDateStr) {
+        if (checkInDate < addDays(todayLocal(), availableAfterDays)) {
           res.status(400).json({ error: `Bookings must be made at least ${availableAfterDays} day(s) in advance` });
           return;
         }

@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma";
+import { LOCAL_TZ } from "../utils/localDate.utils";
 import {
   getDayEndMinutes,
   buildSingleDateCondition,
@@ -165,8 +166,6 @@ export interface PaymentLine {
   date: string;
 }
 
-/** The business runs in Cyprus: a payment belongs to its Cyprus calendar day. */
-const LOCAL_TZ = "Asia/Nicosia";
 
 /** For a check-in/check-out table: the cash/card a row counts as. A refund is handed back in cash.
  *  A discount is stored as the full amount under cash/card and then a negative 'discount' row a few

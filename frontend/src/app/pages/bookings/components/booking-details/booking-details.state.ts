@@ -432,8 +432,8 @@ export class BookingDetailsState implements OnDestroy {
         this.isDriver = roleInfo.isDriver;
         if (this.isAdmin) {
           this.minDate = this.ADMIN_MIN_DATE;
-          this.updateMinCheckInTime();
         }
+        this.updateMinCheckInTime();
         this.applyAvailableAfterRestriction();
         if (this.isAdmin && this.isEditMode && this.existingBooking) {
           this.deductedAmount = this.existingBooking.deductedAmount ?? 0;
@@ -906,8 +906,9 @@ export class BookingDetailsState implements OnDestroy {
   }
 
   private updateMinCheckInTime(): void {
-    // At check-in the car is already here: its check-in time may well be earlier than now.
-    if (this.isAdmin || this.isCheckIn || this.availableAfterDays === 0) {
+    // The lead time is a customer rule: admins and drivers may enter any time, and at check-in
+    // the car is already here, so its check-in time may well be earlier than now.
+    if (!this.isRegularUser || this.isCheckIn || this.availableAfterDays === 0) {
       this.minCheckInTime = '';
       return;
     }

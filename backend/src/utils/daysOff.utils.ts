@@ -1,3 +1,4 @@
+import { todayLocal } from "./localDate.utils";
 /**
  * Days off: dates on which a booking can't check in or check out (the facility is closed).
  * A stay may span a day off; only the check-in and check-out days are blocked.
@@ -33,10 +34,7 @@ export function findDayOff(date: string | null | undefined, daysOff: DayOff[]): 
 
 /** Today as 'YYYY-MM-DD' in the server's local time. */
 export function todayDateString(now: Date = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return todayLocal(now);
 }
 
 /**
