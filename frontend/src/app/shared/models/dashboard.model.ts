@@ -31,16 +31,40 @@ export interface DashboardDetailItem {
   parkPlace?: string;
   /** Only for the period cards, which mix statuses. */
   bookingStatus?: string;
+  /** Received card: money taken from this booking in the period, and its parts. */
+  receivedAmount?: number;
+  paymentLines?: PaymentLine[];
+  /** Pending card: price (incl. extra fee), money paid, discounts given, and what is still owed. */
+  price?: number;
+  paid?: number;
+  discount?: number;
+  balance?: number;
 }
 
-/** Totals for the chosen period (check-in / check-out dates, any status except deleted). */
+export type PaymentStage = 'booking' | 'update' | 'checkin' | 'checkout';
+export type ReceivedMethod = 'online' | 'cash' | 'card';
+
+/** One part of a booking's money received in the period, e.g. check-in, cash, EUR 40. */
+export interface PaymentLine {
+  stage: PaymentStage;
+  method: ReceivedMethod;
+  amount: number;
+  /** First payment of this stage and method in the period, YYYY-MM-DD (Cyprus time). */
+  date: string;
+}
+
+/** Period cards. Received: money taken in the period (by payment date). Pending: bookings
+ *  checking out in the period that still owe money. */
 export interface PeriodStats {
-  checkIns: number;
-  checkInsAmount: number;
-  checkInsWithoutPrice: number;
-  checkOuts: number;
-  checkOutsAmount: number;
-  checkOutsWithoutPrice: number;
+  receivedTotal: number;
+  receivedBookings: number;
+  receivedByMethod: { online: number; cash: number; card: number };
+  pendingTotal: number;
+  pendingBookings: number;
+  /** Checking out in the period with no price yet. */
+  pendingWithoutPrice: number;
+  /** Still open with no check-out date (TBC): not counted in Pending. */
+  pendingOpenEnded: number;
 }
 
 export type CardType =
@@ -49,10 +73,10 @@ export type CardType =
   | 'today-check-outs'
   | 'wash-today'
   | 'wash-tomorrow'
-  | 'period-check-ins'
-  | 'period-check-outs';
+  | 'period-received'
+  | 'period-pending';
 
 /** One key per sortable dashboard-details column. */
-export type DashboardSortField = 'customerName' | 'plateNo' | 'vehicleModel' | 'parkPlace' | 'checkIn' | 'checkOut' | 'bookingStatus';
+export type DashboardSortField = 'customerName' | 'plateNo' | 'vehicleModel' | 'parkPlace' | 'checkIn' | 'checkOut' | 'bookingStatus' | 'amount';
 
 export type DashboardSortDirection = 'asc' | 'desc';

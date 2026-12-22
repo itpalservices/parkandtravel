@@ -136,6 +136,20 @@
   color: #9ca3af;
 }
 
+/* Received card: the total split by payment method. */
+.method-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  font-size: 0.8125rem;
+  color: #6b7280;
+
+  strong {
+    color: #374151;
+    font-weight: 600;
+  }
+}
+
 .period-section {
   background: white;
   border-radius: 0.5rem;

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { ApiService } from '../../../core/services/api.service';
-import { CardType, DashboardDetailItem, DashboardSortDirection, DashboardSortField } from '../../../shared/models/dashboard.model';
+import { CardType, DashboardDetailItem, DashboardSortDirection, DashboardSortField, PaymentLine } from '../../../shared/models/dashboard.model';
 import { buildTelHref } from '../../../shared/utils/phone.util';
 
 @Component({
@@ -45,16 +45,29 @@ export class DashboardDetailsComponent implements OnInit {
     'today-check-outs': 'Today Check-Out',
     'wash-today': 'Cars for Wash Today',
     'wash-tomorrow': 'Cars for Wash Tomorrow',
-    'period-check-ins': 'Check-Ins',
-    'period-check-outs': 'Check-Outs'
+    'period-received': 'Received',
+    'period-pending': 'Pending'
   };
+
+  /** Money cards add their own columns: what was received, or what is still owed. */
+  moneyMode: 'received' | 'pending' | null = null;
+
+  private stageLabels: Record<PaymentLine['stage'], string> = {
+    booking: 'Online at booking',
+    update: 'Online, booking change',
+    checkin: 'Check-in',
+    checkout: 'Check-out',
+  };
+  private methodLabels: Record<PaymentLine['method'], string> = { online: 'Online', cash: 'Cash', card: 'Card' };
 
   ngOnInit(): void {
     if (!this.cardTitle) {
       this.cardTitle = this.cardTitles[this.cardType] || 'Details';
     }
-    this.showParkPlace = this.cardType !== 'today-check-ins';
-    this.showStatus = this.cardType === 'period-check-ins' || this.cardType === 'period-check-outs';
+    this.moneyMode = this.cardType === 'period-received' ? 'received' : this.cardType === 'period-pending' ? 'pending' : null;
+    // A Completed booking keeps its last place, so the money lists leave the column out.
+    this.showParkPlace = this.cardType !== 'today-check-ins' && !this.moneyMode;
+    this.showStatus = !!this.moneyMode;
     this.loadDetails();
   }
 
@@ -90,7 +103,8 @@ export class DashboardDetailsComponent implements OnInit {
         item.checkIn.toLowerCase().includes(term) ||
         item.checkOut.toLowerCase().includes(term) ||
         item.phoneNumber.includes(term) ||
-        (item.bookingStatus ?? '').toLowerCase().includes(term)
+        (item.bookingStatus ?? '').toLowerCase().includes(term) ||
+        (item.paymentLines ?? []).some(line => this.paymentLineLabel(line).toLowerCase().includes(term))
       );
     } else {
       this.filteredItems = [...this.allItems];
@@ -131,7 +145,25 @@ export class DashboardDetailsComponent implements OnInit {
       case 'bookingStatus': return this.compareStrings(a.bookingStatus ?? '', b.bookingStatus ?? '', direction);
       case 'checkIn': return this.compareDateStrings(a.checkIn, b.checkIn, direction);
       case 'checkOut': return this.compareDateStrings(a.checkOut, b.checkOut, direction);
+      case 'amount': {
+        const result = this.moneyValue(a) - this.moneyValue(b);
+        return direction === 'desc' ? -result : result;
+      }
     }
+  }
+
+  /** The amount the money column sorts by: received in the period, or still owed. */
+  private moneyValue(item: DashboardDetailItem): number {
+    return (this.moneyMode === 'received' ? item.receivedAmount : item.balance) ?? 0;
+  }
+
+  /** e.g. "Check-in · Cash · 12/12". */
+  paymentLineLabel(line: PaymentLine): string {
+    const [, month, day] = line.date.split('-');
+    const parts = [this.stageLabels[line.stage]];
+    if (line.method !== 'online') parts.push(this.methodLabels[line.method]);
+    parts.push(`${day}/${month}`);
+    return parts.join(' · ');
   }
 
   /** Empty values always sort last, regardless of direction. */

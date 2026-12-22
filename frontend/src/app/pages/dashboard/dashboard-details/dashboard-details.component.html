@@ -61,6 +61,14 @@
             @if (showStatus) {
               <th class="sortable-col" (click)="onSortClick('bookingStatus')">Status{{ sortIndicator('bookingStatus') }}</th>
             }
+            @if (moneyMode === 'received') {
+              <th class="sortable-col money-col" (click)="onSortClick('amount')">Received{{ sortIndicator('amount') }}</th>
+            }
+            @if (moneyMode === 'pending') {
+              <th class="money-col">Price</th>
+              <th class="money-col">Paid</th>
+              <th class="sortable-col money-col" (click)="onSortClick('amount')">Balance{{ sortIndicator('amount') }}</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -85,6 +93,27 @@
               <td>{{ item.checkOut }}</td>
               @if (showStatus) {
                 <td>{{ item.bookingStatus || '-' }}</td>
+              }
+              @if (moneyMode === 'received') {
+                <td class="money-col">
+                  <div class="money-main">{{ item.receivedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}</div>
+                  @for (line of item.paymentLines; track $index) {
+                    <div class="payment-line">
+                      <span>{{ paymentLineLabel(line) }}</span>
+                      <span>{{ line.amount | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
+                    </div>
+                  }
+                </td>
+              }
+              @if (moneyMode === 'pending') {
+                <td class="money-col">{{ item.price | currency: 'EUR' : 'symbol' : '1.2-2' }}</td>
+                <td class="money-col">
+                  {{ item.paid | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                  @if (item.discount) {
+                    <div class="payment-line">Discount {{ item.discount | currency: 'EUR' : 'symbol' : '1.2-2' }}</div>
+                  }
+                </td>
+                <td class="money-col money-main owed">{{ item.balance | currency: 'EUR' : 'symbol' : '1.2-2' }}</td>
               }
             </tr>
           }

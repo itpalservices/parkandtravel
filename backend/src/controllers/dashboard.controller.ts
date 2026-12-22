@@ -61,7 +61,7 @@ export async function getCardDetailsController(
       return;
     }
     let period: { dateFrom: string; dateTo: string } | undefined;
-    if (cardType === "period-check-ins" || cardType === "period-check-outs") {
+    if (cardType === "period-received" || cardType === "period-pending") {
       const { dateFrom, dateTo } = req.query;
       if (!isIsoDate(dateFrom) || !isIsoDate(dateTo) || dateFrom > dateTo) {
         res.status(400).json({ error: "Valid dateFrom and dateTo (YYYY-MM-DD) are required" });

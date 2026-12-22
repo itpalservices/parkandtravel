@@ -132,16 +132,102 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   };
 }
 
-/** Totals for a chosen period (plain calendar dates, any status except deleted bookings). */
+/** "Period" cards on the dashboard: money received, and money still to collect.
+ *
+ *  Received: real money taken in the period, by the payment's own date in Cyprus time. It counts
+ *  online (Wallee), cash and card payments, minus refunds and check-in/check-out discounts. Rows
+ *  that only lower the price (complimentary, waived fees) net to zero and are left out.
+ *
+ *  Pending: bookings whose check-out date is in the period and still owe money:
+ *  price + extra fee - everything paid - discounts/complimentary (the same rule as at check-out). */
 export interface PeriodStats {
-  checkIns: number;
-  checkInsAmount: number;
-  /** Check-ins counted above that have no final price yet (they add 0 to the amount). */
-  checkInsWithoutPrice: number;
-  checkOuts: number;
-  checkOutsAmount: number;
-  checkOutsWithoutPrice: number;
+  receivedTotal: number;
+  /** Bookings with at least one payment in the period. */
+  receivedBookings: number;
+  receivedByMethod: { online: number; cash: number; card: number };
+  pendingTotal: number;
+  pendingBookings: number;
+  /** Bookings checking out in the period that have no price yet, so nothing can be owed. */
+  pendingWithoutPrice: number;
+  /** Bookings still open with no check-out date (TBC) that started by the period's end: not counted. */
+  pendingOpenEnded: number;
 }
+
+export type PaymentStage = "booking" | "update" | "checkin" | "checkout";
+export type ReceivedMethod = "online" | "cash" | "card";
+
+/** One part of a booking's money received in the period, e.g. "Check-in, cash, EUR 40". */
+export interface PaymentLine {
+  stage: PaymentStage;
+  method: ReceivedMethod;
+  amount: number;
+  /** First payment of this stage and method in the period, YYYY-MM-DD in Cyprus time. */
+  date: string;
+}
+
+/** The business runs in Cyprus: a payment belongs to its Cyprus calendar day. */
+const LOCAL_TZ = "Asia/Nicosia";
+
+/** For a check-in/check-out table: the cash/card a row counts as. A refund is handed back in cash.
+ *  A discount is stored as the full amount under cash/card and then a negative 'discount' row a few
+ *  milliseconds later, so the discount is taken off the method of that earlier row. */
+function inPersonMethodSql(table: string): string {
+  return `CASE t.payment_method
+      WHEN 'refund' THEN 'cash'
+      WHEN 'discount' THEN COALESCE((
+        SELECT p.payment_method FROM ${table} p
+        WHERE p.booking_id = t.booking_id AND p.id <> t.id AND p.amount > 0
+          AND p.payment_method IN ('cash', 'card') AND p.datetime <= t.datetime
+        ORDER BY p.datetime DESC LIMIT 1), 'cash')
+      ELSE t.payment_method END`;
+}
+
+/** CTE: every real-money payment row dated in the period ($1..$2), of bookings not deleted. */
+const PERIOD_PAYMENTS_CTE = `
+  period_payments AS (
+    SELECT w."bookingId" AS booking_id,
+           CASE WHEN w.rn = 1 THEN 'booking' ELSE 'update' END AS stage,
+           'online' AS method, w.amount, (w.created_at AT TIME ZONE 'UTC' AT TIME ZONE '${LOCAL_TZ}') AS paid_local
+    FROM (
+      SELECT wt.*, ROW_NUMBER() OVER (PARTITION BY wt."bookingId" ORDER BY wt.created_at, wt.id) AS rn
+      FROM wallee_transactions wt
+    ) w
+    WHERE (w.created_at AT TIME ZONE 'UTC' AT TIME ZONE '${LOCAL_TZ}')::date BETWEEN $1::date AND $2::date
+    UNION ALL
+    SELECT t.booking_id, 'checkin', ${inPersonMethodSql("checkin_transactions")}, t.amount, (t.datetime AT TIME ZONE '${LOCAL_TZ}')
+    FROM checkin_transactions t
+    WHERE t.payment_method IN ('cash', 'card', 'refund', 'discount')
+      AND (t.datetime AT TIME ZONE '${LOCAL_TZ}')::date BETWEEN $1::date AND $2::date
+    UNION ALL
+    SELECT t.booking_id, 'checkout', ${inPersonMethodSql("completion_transactions")}, t.amount, (t.datetime AT TIME ZONE '${LOCAL_TZ}')
+    FROM completion_transactions t
+    WHERE t.payment_method IN ('cash', 'card', 'refund', 'discount')
+      AND (t.datetime AT TIME ZONE '${LOCAL_TZ}')::date BETWEEN $1::date AND $2::date
+  ),
+  received AS (
+    SELECT pp.* FROM period_payments pp
+    JOIN bookings b ON b.id = pp.booking_id AND b.deleteflag = 0
+  )`;
+
+/** CTE: each booking checking out in the period ($1..$2) with what it costs, paid and still owes. */
+const PERIOD_BALANCES_CTE = `
+  balances AS (
+    SELECT b.id,
+      b."finalPrice" IS NULL AS no_price,
+      COALESCE(b."finalPrice", 0) + COALESCE(b."extraFee", 0) AS due,
+      COALESCE((SELECT SUM(amount) FROM wallee_transactions w WHERE w."bookingId" = b.id), 0)
+        + COALESCE((SELECT SUM(amount) FROM checkin_transactions c WHERE c.booking_id = b.id), 0)
+        + COALESCE((SELECT SUM(amount) FROM completion_transactions c WHERE c.booking_id = b.id), 0) AS paid,
+      -(COALESCE((SELECT SUM(amount) FROM checkin_transactions c WHERE c.booking_id = b.id AND c.amount < 0 AND c.payment_method IN ('discount', 'complimentary')), 0)
+        + COALESCE((SELECT SUM(amount) FROM completion_transactions c WHERE c.booking_id = b.id AND c.amount < 0 AND c.payment_method IN ('discount', 'complimentary')), 0)) AS waived
+    FROM bookings b
+    WHERE b.deleteflag = 0 AND b."dateTo" BETWEEN $1::date AND $2::date
+  )`;
+
+/** Balance above this counts as owed (avoids flagging rounding leftovers). */
+const OWED_THRESHOLD = 0.005;
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -153,35 +239,44 @@ export function isIsoDate(value: unknown): value is string {
 }
 
 export async function getPeriodStats(dateFrom: string, dateTo: string): Promise<PeriodStats> {
-  const rows = await prisma.$queryRawUnsafe<
-    { kind: string; count: bigint; amount: string | null; without_price: bigint }[]
-  >(
-    `
-    SELECT 'in' AS kind, COUNT(*) AS count,
-           SUM(COALESCE("finalPrice", 0) + COALESCE("extraFee", 0)) AS amount,
-           COUNT(*) FILTER (WHERE "finalPrice" IS NULL) AS without_price
-    FROM bookings
-    WHERE deleteflag = 0 AND "dateFrom" BETWEEN $1::date AND $2::date
-    UNION ALL
-    SELECT 'out', COUNT(*),
-           SUM(COALESCE("finalPrice", 0) + COALESCE("extraFee", 0)),
-           COUNT(*) FILTER (WHERE "finalPrice" IS NULL)
-    FROM bookings
-    WHERE deleteflag = 0 AND "dateTo" BETWEEN $1::date AND $2::date
-    `,
-    dateFrom,
-    dateTo,
-  );
-  const get = (kind: string) => rows.find((r) => r.kind === kind);
-  const checkIn = get("in");
-  const checkOut = get("out");
+  const [receivedRows, pendingRows, openEndedRows] = await Promise.all([
+    prisma.$queryRawUnsafe<{ method: string | null; total: string | null; bookings: number }[]>(
+      `WITH ${PERIOD_PAYMENTS_CTE}
+       SELECT method, SUM(amount)::text AS total, COUNT(DISTINCT booking_id)::int AS bookings
+       FROM received
+       GROUP BY GROUPING SETS ((method), ())`,
+      dateFrom,
+      dateTo,
+    ),
+    prisma.$queryRawUnsafe<{ total: string | null; bookings: number; without_price: number }[]>(
+      `WITH ${PERIOD_BALANCES_CTE}
+       SELECT SUM(due - paid - waived) FILTER (WHERE NOT no_price AND due - paid - waived > ${OWED_THRESHOLD})::text AS total,
+              COUNT(*) FILTER (WHERE NOT no_price AND due - paid - waived > ${OWED_THRESHOLD})::int AS bookings,
+              COUNT(*) FILTER (WHERE no_price)::int AS without_price
+       FROM balances`,
+      dateFrom,
+      dateTo,
+    ),
+    prisma.$queryRawUnsafe<{ count: number }[]>(
+      `SELECT COUNT(*)::int AS count FROM bookings
+       WHERE deleteflag = 0 AND "dateTo" IS NULL AND "dateFrom" <= $1::date
+         AND "bookingStatusId" <> 'bookingStatus_completed'`,
+      dateTo,
+    ),
+  ]);
+
+  const byMethod = (method: ReceivedMethod) =>
+    round2(Number(receivedRows.find((r) => r.method === method)?.total || 0));
+  const overall = receivedRows.find((r) => r.method === null);
+  const pending = pendingRows[0];
   return {
-    checkIns: Number(checkIn?.count || 0),
-    checkInsAmount: Number(checkIn?.amount || 0),
-    checkInsWithoutPrice: Number(checkIn?.without_price || 0),
-    checkOuts: Number(checkOut?.count || 0),
-    checkOutsAmount: Number(checkOut?.amount || 0),
-    checkOutsWithoutPrice: Number(checkOut?.without_price || 0),
+    receivedTotal: round2(Number(overall?.total || 0)),
+    receivedBookings: overall?.bookings || 0,
+    receivedByMethod: { online: byMethod("online"), cash: byMethod("cash"), card: byMethod("card") },
+    pendingTotal: round2(Number(pending?.total || 0)),
+    pendingBookings: pending?.bookings || 0,
+    pendingWithoutPrice: pending?.without_price || 0,
+    pendingOpenEnded: openEndedRows[0]?.count || 0,
   };
 }
 
@@ -289,6 +384,14 @@ export interface DashboardDetailItem {
   parkPlace?: string;
   /** Only for the period cards, which mix statuses. */
   bookingStatus?: string;
+  /** Received card: money taken from this booking in the period, and its parts. */
+  receivedAmount?: number;
+  paymentLines?: PaymentLine[];
+  /** Pending card: price (incl. extra fee), money paid, discounts given, and what is still owed. */
+  price?: number;
+  paid?: number;
+  discount?: number;
+  balance?: number;
 }
 
 interface DetailBookingRow {
@@ -396,32 +499,20 @@ export async function getCardDetails(
         ORDER BY b."timeTo" ASC
       `;
       break;
-    case "period-check-ins":
-    case "period-check-outs": {
-      if (!period) return [];
-      const column = cardType === "period-check-ins" ? '"dateFrom"' : '"dateTo"';
-      const timeColumn = cardType === "period-check-ins" ? '"timeFrom"' : '"timeTo"';
-      query = `
-        SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace", bs.value AS "bookingStatus"
-        FROM bookings b
-        LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
-        LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
-        LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
-        LEFT JOIN booking_statuses bs ON bs.id = b."bookingStatusId"
-        WHERE b.deleteflag = 0
-          AND b.${column} BETWEEN $1::date AND $2::date
-        ORDER BY b.${column} ASC, b.${timeColumn} ASC NULLS LAST
-      `;
-      params.push(period.dateFrom, period.dateTo);
-      break;
-    }
+    case "period-received":
+      return period ? getReceivedDetails(period) : [];
+    case "period-pending":
+      return period ? getPendingDetails(period) : [];
     default:
       return [];
   }
 
   const bookings = await prisma.$queryRawUnsafe<DetailBookingRow[]>(query, ...params);
+  return bookings.map(toDetailItem);
+}
 
-  return bookings.map((b) => ({
+function toDetailItem(b: DetailBookingRow): DashboardDetailItem {
+  return {
     id: b.id,
     customerName: `${b.name || ""} ${b.surname || ""}`.trim(),
     phoneNumber: b.mobile || "",
@@ -432,5 +523,85 @@ export async function getCardDetails(
     checkOut: b.dateTo ? `${formatDisplayDate(new Date(b.dateTo))} ${formatTime(b.timeTo)}` : '',
     parkPlace: b.parkPlace || undefined,
     bookingStatus: b.bookingStatus || undefined,
-  }));
+  };
+}
+
+/** The given bookings with what the detail lists show, keyed by booking id. */
+async function getDetailRowsByIds(ids: string[]): Promise<Map<string, DetailBookingRow>> {
+  if (ids.length === 0) return new Map();
+  const rows = await prisma.$queryRawUnsafe<DetailBookingRow[]>(
+    `SELECT b.id, b.name, b.surname, b.mobile, pc."phoneCode" as "phoneCodeValue", b."plateNo", b_vb.name AS "carBrand", b_vm.name AS "carModel", b."dateFrom", b."dateTo", b."timeFrom", b."timeTo", b."parkPlace", bs.value AS "bookingStatus"
+     FROM bookings b
+     LEFT JOIN phone_codes pc ON b."phoneCodeId" = pc.id
+     LEFT JOIN vehicle_brands b_vb ON b_vb.id = b."carBrandId"
+     LEFT JOIN vehicle_models b_vm ON b_vm.id = b."carModelId"
+     LEFT JOIN booking_statuses bs ON bs.id = b."bookingStatusId"
+     WHERE b.id = ANY($1::uuid[])`,
+    ids,
+  );
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+const STAGE_ORDER: PaymentStage[] = ["booking", "update", "checkin", "checkout"];
+
+/** Received card: each booking paid in the period, with its payments by stage and method,
+ *  listed in the order of its first payment. */
+async function getReceivedDetails(period: { dateFrom: string; dateTo: string }): Promise<DashboardDetailItem[]> {
+  const lines = await prisma.$queryRawUnsafe<
+    { booking_id: string; stage: PaymentStage; method: ReceivedMethod; amount: string; first_date: string; first_at: Date }[]
+  >(
+    `WITH ${PERIOD_PAYMENTS_CTE}
+     SELECT booking_id, stage, method, SUM(amount)::text AS amount,
+            to_char(MIN(paid_local), 'YYYY-MM-DD') AS first_date, MIN(paid_local) AS first_at
+     FROM received
+     GROUP BY booking_id, stage, method`,
+    period.dateFrom,
+    period.dateTo,
+  );
+
+  const byBooking = new Map<string, { lines: PaymentLine[]; firstAt: number }>();
+  for (const l of lines) {
+    const entry = byBooking.get(l.booking_id) ?? { lines: [], firstAt: Infinity };
+    entry.lines.push({ stage: l.stage, method: l.method, amount: round2(Number(l.amount)), date: l.first_date });
+    entry.firstAt = Math.min(entry.firstAt, new Date(l.first_at).getTime());
+    byBooking.set(l.booking_id, entry);
+  }
+
+  const rows = await getDetailRowsByIds([...byBooking.keys()]);
+  return [...byBooking.entries()]
+    .filter(([id]) => rows.has(id))
+    .sort((a, b) => a[1].firstAt - b[1].firstAt)
+    .map(([id, entry]) => {
+      const paymentLines = entry.lines.sort(
+        (a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || a.method.localeCompare(b.method),
+      );
+      return {
+        ...toDetailItem(rows.get(id)!),
+        receivedAmount: round2(paymentLines.reduce((sum, l) => sum + l.amount, 0)),
+        paymentLines,
+      };
+    });
+}
+
+/** Pending card: bookings checking out in the period that still owe money, by check-out. */
+async function getPendingDetails(period: { dateFrom: string; dateTo: string }): Promise<DashboardDetailItem[]> {
+  const owed = await prisma.$queryRawUnsafe<{ id: string; due: string; paid: string; waived: string }[]>(
+    `WITH ${PERIOD_BALANCES_CTE}
+     SELECT bal.id, bal.due::text AS due, bal.paid::text AS paid, bal.waived::text AS waived
+     FROM balances bal
+     JOIN bookings b ON b.id = bal.id
+     WHERE NOT bal.no_price AND bal.due - bal.paid - bal.waived > ${OWED_THRESHOLD}
+     ORDER BY b."dateTo" ASC, b."timeTo" ASC NULLS LAST`,
+    period.dateFrom,
+    period.dateTo,
+  );
+  const rows = await getDetailRowsByIds(owed.map((o) => o.id));
+  return owed
+    .filter((o) => rows.has(o.id))
+    .map((o) => {
+      const price = round2(Number(o.due));
+      const paid = round2(Number(o.paid));
+      const discount = round2(Number(o.waived));
+      return { ...toDetailItem(rows.get(o.id)!), price, paid, discount, balance: round2(price - paid - discount) };
+    });
 }

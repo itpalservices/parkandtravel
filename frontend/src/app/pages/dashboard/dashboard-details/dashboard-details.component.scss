@@ -277,3 +277,26 @@
     font-size: 0.75rem;
   }
 }
+
+/* Money cards (Received / Pending). */
+.money-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.money-main {
+  font-weight: 600;
+  color: #16a34a;
+
+  &.owed {
+    color: #ea580c;
+  }
+}
+
+.payment-line {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+}

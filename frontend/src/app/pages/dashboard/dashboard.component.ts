@@ -40,7 +40,7 @@ export class DashboardComponent implements OnInit {
   private checkInDateRange: DateRange | null = null;
   private checkOutDateRange: DateRange | null = null;
 
-  /** "Period" cards: check-ins / check-outs between two dates (default: the current month). */
+  /** "Period" cards: money received and money still pending between two dates (default: the current month). */
   periodStats: PeriodStats | null = null;
   loadingPeriod = true;
   periodFrom = '';
@@ -165,15 +165,16 @@ export class DashboardComponent implements OnInit {
   }
 
   openCardDetails(cardType: CardType): void {
+    const isMoneyCard = cardType === 'period-received' || cardType === 'period-pending';
     const modalRef = this.modalService.open(DashboardDetailsComponent, {
-      size: 'lg',
+      size: isMoneyCard ? 'xl' : 'lg',
       centered: true
     });
     modalRef.componentInstance.cardType = cardType;
-    if (cardType === 'period-check-ins' || cardType === 'period-check-outs') {
+    if (isMoneyCard) {
       modalRef.componentInstance.dateFrom = this.periodFrom;
       modalRef.componentInstance.dateTo = this.periodTo;
-      modalRef.componentInstance.cardTitle = `${cardType === 'period-check-ins' ? 'Check-Ins' : 'Check-Outs'} (${this.periodLabel()})`;
+      modalRef.componentInstance.cardTitle = `${cardType === 'period-received' ? 'Received' : 'Pending'} (${this.periodLabel()})`;
     }
   }
 }
